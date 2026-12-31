@@ -18,23 +18,28 @@ workflows:
       - name: Sync Capacitor
         script: |
           npx @capacitor/cli sync ios
-      - name: Set iOS Deployment Target to 15.0
+      - name: Set iOS Deployment Target to 15.0 for App and Pods
         script: |
           node -e '
             const fs = require("fs");
-            const path = "ios/App/App.xcodeproj/project.pbxproj";
-            if (fs.existsSync(path)) {
-              let content = fs.readFileSync(path, "utf8");
-              content = content.replace(/IPHONEOS_DEPLOYMENT_TARGET = 13.0;/g, "IPHONEOS_DEPLOYMENT_TARGET = 15.0;");
-              fs.writeFileSync(path, content, "utf8");
-              console.log("Updated App.xcodeproj deployment target to 15.0");
-            }
+            const paths = [
+              "ios/App/App.xcodeproj/project.pbxproj",
+              "ios/App/Pods/Pods.xcodeproj/project.pbxproj"
+            ];
+            paths.forEach(p => {
+              if (fs.existsSync(p)) {
+                let content = fs.readFileSync(p, "utf8");
+                content = content.replace(/IPHONEOS_DEPLOYMENT_TARGET = 13.0;/g, "IPHONEOS_DEPLOYMENT_TARGET = 15.0;");
+                fs.writeFileSync(p, content, "utf8");
+                console.log("Updated deployment target in " + p);
+              }
+            });
             const podfile = "ios/App/Podfile";
             if (fs.existsSync(podfile)) {
               let content = fs.readFileSync(podfile, "utf8");
               content = content.replace(/platform :ios, .13\.0./g, "platform :ios, \x2715.0\x27");
               fs.writeFileSync(podfile, content, "utf8");
-              console.log("Updated Podfile deployment target to 15.0");
+              console.log("Updated Podfile");
             }
           '
       - name: Initialize keychain and set up code signing
@@ -42,9 +47,9 @@ workflows:
           keychain initialize
           app-store-connect fetch-signing-files "$BUNDLE_ID" --type IOS_APP_STORE --create || true
           xcode-project use-profiles || true
-      - name: Build iOS app
+      - name: Build iOS app (IPA)
         script: |
-          cd ios/App
-          xcodebuild -workspace App.xcworkspace -scheme App -sdk iphoneos -configuration Release archive -archivePath build/App.xcarchive CODE_SIGN_STYLE=Automatic
+          xcode-project build-ipa --workspace ios/App/App.xcworkspace --scheme App
     artifacts:
+      - build/ios/ipa/*.ipa
       - ios/App/build/App.xcarchive/*.ipa

@@ -49,7 +49,7 @@ workflows:
           xcode-project use-profiles
       - name: Build iOS app (IPA)
         script: |
-          xcode-project build-ipa --workspace ios/App/App.xcworkspace --scheme App --code-sign-style Automatic
+          xcode-project build-ipa --workspace ios/App/App.xcworkspace --scheme App
     artifacts:
       - build/ios/ipa/*.ipa
       - ios/App/build/App.xcarchive/*.ipa

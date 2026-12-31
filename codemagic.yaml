@@ -15,15 +15,19 @@ workflows:
       - name: Add Capacitor iOS platform
         script: |
           npx @capacitor/cli add ios || true
-          npx @capacitor/cli sync ios
       - name: Update iOS Deployment Target to 15.0
         script: |
-          cd ios/App
-          if [ -f Podfile ]; then
-            sed -i '' "s/platform :ios, '13.0'/platform :ios, '15.0'/g" Podfile || true
-            sed -i '' "s/platform :ios, '12.0'/platform :ios, '15.0'/g" Podfile || true
-            npx cap update ios
+          if [ -d "ios/App" ]; then
+            cd ios/App
+            if [ -f Podfile ]; then
+              sed -i '' "s/platform :ios, '13.0'/platform :ios, '15.0'/g" Podfile || true
+              sed -i '' "s/platform :ios, '12.0'/platform :ios, '15.0'/g" Podfile || true
+            fi
+            cd ../..
           fi
+      - name: Sync Capacitor
+        script: |
+          npx @capacitor/cli sync ios
       - name: Initialize keychain and set up code signing
         script: |
           keychain initialize

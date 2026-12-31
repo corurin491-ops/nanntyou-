@@ -48,9 +48,5 @@ workflows:
             -sdk iphoneos \
             -configuration Release \
             archive -archivePath build/App.xcarchive
-    publishing:
-      app_store_connect:
-        auth: integration
-        submit_to_testflight: true
     artifacts:
       - ios/App/build/App.xcarchive/*.ipa

@@ -14,8 +14,8 @@ workflows:
           npm install
       - name: Add Capacitor iOS platform
         script: |
-          npx cap add ios
-          npx cap sync ios
+          npx @capacitor/cli add ios || true
+          npx @capacitor/cli sync ios
       - name: Build iOS app
         script: |
           cd ios/App

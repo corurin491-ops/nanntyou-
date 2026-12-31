@@ -22,14 +22,12 @@
         const app = initializeApp(firebaseConfig);
         const db = getFirestore(app);
 
-        // Generate or get session ID
         let sessionId = Math.random().toString(36).substring(2, 10);
         const urlParams = new URLSearchParams(window.location.search);
         if (urlParams.has('session')) {
             sessionId = urlParams.get('session');
         }
 
-        // Construct partner web URL pointing to partner.html
         const currentBaseUrl = window.location.href.split('?')[0].replace('index.html', '');
         const partnerUrl = `${currentBaseUrl}partner.html?session=${sessionId}`;
 
@@ -43,8 +41,16 @@
         const statusEl = document.getElementById('status');
         const refreshBtn = document.getElementById('refreshBtn');
         const endBtn = document.getElementById('endBtn');
+        const fontSizeSlider = document.getElementById('fontSizeSlider');
 
-        // Render QR Code
+        let currentFontSize = '18px';
+        fontSizeSlider.addEventListener('input', (e) => {
+            currentFontSize = e.target.value + 'px';
+            document.querySelectorAll('.chat-bubble').forEach(el => {
+                el.style.fontSize = currentFontSize;
+            });
+        });
+
         function generateQR() {
             qrContainer.innerHTML = "";
             new QRCode(qrContainer, {
@@ -63,7 +69,6 @@
         let transcripts = [];
         let isFirstLoad = true;
 
-        // Listen for updates from Firestore
         onSnapshot(doc(db, "sessions", sessionId), (docSnap) => {
             if (docSnap.exists()) {
                 const data = docSnap.data();
@@ -89,7 +94,7 @@
                 const osc = audioCtx.createOscillator();
                 const gain = audioCtx.createGain();
                 osc.type = 'sine';
-                osc.frequency.setValueAtTime(587.33, audioCtx.currentTime); // D5
+                osc.frequency.setValueAtTime(587.33, audioCtx.currentTime);
                 gain.gain.setValueAtTime(0.1, audioCtx.currentTime);
                 osc.connect(gain);
                 gain.connect(audioCtx.destination);
@@ -131,11 +136,12 @@
                     margin-bottom: 12px;
                 `;
                 const inner = document.createElement('div');
+                inner.className = 'chat-bubble';
                 inner.style.cssText = `
                     max-width: 80%;
                     padding: 12px 18px;
                     border-radius: 18px;
-                    font-size: 18px;
+                    font-size: ${currentFontSize};
                     background-color: ${isHost ? '#1565C0' : '#E0E0E0'};
                     color: ${isHost ? 'white' : 'black'};
                     word-break: break-all;
@@ -276,20 +282,30 @@
             justify-content: space-between;
             align-items: center;
             margin-bottom: 12px;
+            flex-wrap: wrap;
+            gap: 8px;
         }
         .chat-header h2 {
             margin: 0;
             color: #1A237E;
-            font-size: 20px;
+            font-size: 18px;
+        }
+        .font-resize {
+            display: flex;
+            align-items: center;
+            gap: 4px;
+            font-size: 13px;
+            color: #555;
         }
         .end-btn {
             background-color: transparent;
             color: #D32F2F;
             border: 1px solid #D32F2F;
-            padding: 6px 16px;
+            padding: 4px 12px;
             border-radius: 20px;
             font-weight: bold;
             cursor: pointer;
+            font-size: 14px;
         }
         .chat-box {
             flex: 1;
@@ -351,7 +367,7 @@
         <div id="qrView">
             <h1>QRチャット</h1>
             <div class="notice-card">
-                私は耳が聞こえにくいため、スマホを通じて文字で会話させてください。QRコードを読み取ると、アプリを入れなくてもWeb上でチャਟ画面が開き、連絡先を交換することなく会話できます。ぜひご協力いただけませんか。
+                私は耳が聞こえにくいため、スマホを通じて文字で会話させてください。QRコードを読み取ると、アプリを入れなくてもWeb上でチャット画面が開き、連絡先を交換することなく会話できます。ぜひご協力いただけませんか。
             </div>
             <div class="qr-card">
                 <div id="qrcode"></div>
@@ -364,6 +380,10 @@
         <div id="chatView">
             <div class="chat-header">
                 <h2 id="status">相手が参加しました</h2>
+                <div class="font-resize">
+                    <span>字:</span>
+                    <input type="range" id="fontSizeSlider" min="16" max="36" value="18" style="width: 70px;">
+                </div>
                 <button id="endBtn" class="end-btn">終了</button>
             </div>
             <div id="chatBox" class="chat-box"></div>

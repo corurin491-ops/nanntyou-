@@ -18,7 +18,7 @@ workflows:
       - name: Sync Capacitor
         script: |
           npx @capacitor/cli sync ios
-      - name: Set iOS Deployment Target and Automatic Code Sign Style
+      - name: Set iOS Deployment Target to 15.0 for App and Pods
         script: |
           node -e '
             const fs = require("fs");
@@ -30,9 +30,7 @@ workflows:
               if (fs.existsSync(p)) {
                 let content = fs.readFileSync(p, "utf8");
                 content = content.replace(/IPHONEOS_DEPLOYMENT_TARGET = 13.0;/g, "IPHONEOS_DEPLOYMENT_TARGET = 15.0;");
-                content = content.replace(/CODE_SIGN_STYLE = Manual;/g, "CODE_SIGN_STYLE = Automatic;");
                 fs.writeFileSync(p, content, "utf8");
-                console.log("Updated pbxproj in " + p);
               }
             });
             const podfile = "ios/App/Podfile";
@@ -42,11 +40,6 @@ workflows:
               fs.writeFileSync(podfile, content, "utf8");
             }
           '
-      - name: Initialize keychain and set up code signing
-        script: |
-          keychain initialize
-          app-store-connect fetch-signing-files "$BUNDLE_ID" --type IOS_APP_STORE --create
-          xcode-project use-profiles
       - name: Build iOS app (IPA)
         script: |
           xcode-project build-ipa --workspace ios/App/App.xcworkspace --scheme App

@@ -40,26 +40,17 @@ workflows:
               fs.writeFileSync(podfile, content, "utf8");
             }
           '
-      - name: Create export options plist
+      - name: Build iOS app archive
         script: |
-          echo '<?xml version="1.0" encoding="UTF-8"?>' > export_options.plist
-          echo '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">' >> export_options.plist
-          echo '<plist version="1.0">' >> export_options.plist
-          echo '<dict>' >> export_options.plist
-          echo '    <key>method</key>' >> export_options.plist
-          echo '    <string>app-store</string>' >> export_options.plist
-          echo '    <key>uploadSymbols</key>' >> export_options.plist
-          echo '    <true/>' >> export_options.plist
-          echo '</dict>' >> export_options.plist
-          echo '</plist>' >> export_options.plist
-      - name: Initialize keychain and set up code signing
-        script: |
-          keychain initialize
-          app-store-connect fetch-signing-files "$BUNDLE_ID" --type IOS_APP_STORE || true
-          xcode-project use-profiles || true
-      - name: Build iOS app (IPA)
-        script: |
-          xcode-project build-ipa --workspace ios/App/App.xcworkspace --scheme App --export-options-plist export_options.plist
+          cd ios/App
+          xcodebuild -workspace App.xcworkspace \
+            -scheme App \
+            -sdk iphoneos \
+            -configuration Release \
+            archive -archivePath build/App.xcarchive
+    publishing:
+      app_store_connect:
+        auth: integration
+        submit_to_testflight: true
     artifacts:
-      - build/ios/ipa/*.ipa
       - ios/App/build/App.xcarchive/*.ipa

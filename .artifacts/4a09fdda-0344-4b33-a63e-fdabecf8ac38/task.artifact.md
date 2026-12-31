@@ -1,0 +1,5 @@
+- [ ] 1. 依存関係の追加（ZXing QRコード生成、Firebase Firestore等）
+- [ ] 2. セッション管理およびQRコード生成機能の実装（Android）
+- [ ] 3. リアルタイム文字起こし受信・表示UIの実装（Android Jetpack Compose）
+- [ ] 4. 相手側Webページ（HTML/JS + Web Speech API + Firestore連携）の作成
+- [ ] 5. 結合テスト・動作検証

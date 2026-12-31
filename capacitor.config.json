@@ -1,0 +1,6 @@
+{
+  "appId": "com.example.nanntyou",
+  "appName": "QRチャット",
+  "webDir": "webapp",
+  "bundledWebRuntime": false
+}

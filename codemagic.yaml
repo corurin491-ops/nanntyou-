@@ -16,9 +16,22 @@ workflows:
         script: |
           npx @capacitor/cli add ios || true
           npx @capacitor/cli sync ios
+      - name: Update iOS Deployment Target to 15.0
+        script: |
+          cd ios/App
+          if [ -f Podfile ]; then
+            sed -i '' "s/platform :ios, '13.0'/platform :ios, '15.0'/g" Podfile || true
+            sed -i '' "s/platform :ios, '12.0'/platform :ios, '15.0'/g" Podfile || true
+            npx cap update ios
+          fi
+      - name: Initialize keychain and set up code signing
+        script: |
+          keychain initialize
+          app-store-connect fetch-signing-files "$BUNDLE_ID" --type IOS_APP_STORE --create || true
+          xcode-project use-profiles || true
       - name: Build iOS app
         script: |
           cd ios/App
-          xcodebuild -workspace App.xcworkspace -scheme App -sdk iphoneos -configuration Release archive -archivePath build/App.xcarchive
+          xcodebuild -workspace App.xcworkspace -scheme App -sdk iphoneos -configuration Release archive -archivePath build/App.xcarchive CODE_SIGN_STYLE=Automatic
     artifacts:
       - ios/App/build/App.xcarchive/*.ipa

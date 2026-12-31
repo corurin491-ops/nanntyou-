@@ -52,6 +52,7 @@ workflows:
             -scheme App \
             -sdk iphoneos \
             -configuration Release \
-            archive -archivePath build/App.xcarchive
+            archive -archivePath build/App.xcarchive \
+            -allowProvisioningUpdates
     artifacts:
       - ios/App/build/App.xcarchive/*.ipa

@@ -20,7 +20,23 @@ workflows:
           npx @capacitor/cli sync ios
       - name: Set iOS Deployment Target to 15.0
         script: |
-          xcode-project set-deployment-target --target 15.0
+          node -e '
+            const fs = require("fs");
+            const path = "ios/App/App.xcodeproj/project.pbxproj";
+            if (fs.existsSync(path)) {
+              let content = fs.readFileSync(path, "utf8");
+              content = content.replace(/IPHONEOS_DEPLOYMENT_TARGET = 13.0;/g, "IPHONEOS_DEPLOYMENT_TARGET = 15.0;");
+              fs.writeFileSync(path, content, "utf8");
+              console.log("Updated App.xcodeproj deployment target to 15.0");
+            }
+            const podfile = "ios/App/Podfile";
+            if (fs.existsSync(podfile)) {
+              let content = fs.readFileSync(podfile, "utf8");
+              content = content.replace(/platform :ios, .13\.0./g, "platform :ios, \x2715.0\x27");
+              fs.writeFileSync(podfile, content, "utf8");
+              console.log("Updated Podfile deployment target to 15.0");
+            }
+          '
       - name: Initialize keychain and set up code signing
         script: |
           keychain initialize

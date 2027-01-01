@@ -3,55 +3,37 @@ workflows:
     name: iOS App Workflow
     max_build_duration: 60
     instance_type: mac_mini_m1
+    integrations:
+      app_store_connect: nanntyou-
     environment:
-      vars:
-        BUNDLE_ID: "com.example.nanntyou"
       ios_signing:
         distribution_type: app_store
         bundle_identifier: com.example.nanntyou
-      xcode: latest
+      xcode: 26.6
       cocoapods: default
     scripts:
       - name: Install dependencies
-        script: |
-          npm install
+        script: npm install
       - name: Add Capacitor iOS platform
-        script: |
-          npx @capacitor/cli add ios || true
+        script: npx cap add ios || true
       - name: Sync Capacitor
+        script: npx cap sync ios
+      - name: Add camera permission
         script: |
-          npx @capacitor/cli sync ios
-      - name: Force iOS Deployment Target to 15.0 in pbxproj
-        script: |
-          node -e '
-            const fs = require("fs");
-            const paths = [
-              "ios/App/App.xcodeproj/project.pbxproj",
-              "ios/App/Pods/Pods.xcodeproj/project.pbxproj"
-            ];
-            paths.forEach(p => {
-              if (fs.existsSync(p)) {
-                let content = fs.readFileSync(p, "utf8");
-                content = content.replace(/IPHONEOS_DEPLOYMENT_TARGET = 13\.0;/g, "IPHONEOS_DEPLOYMENT_TARGET = 15.0;");
-                content = content.replace(/IPHONEOS_DEPLOYMENT_TARGET = 12\.0;/g, "IPHONEOS_DEPLOYMENT_TARGET = 15.0;");
-                fs.writeFileSync(p, content, "utf8");
-                console.log("Forced deployment target to 15.0 in " + p);
-              }
-            });
-          '
-      - name: Set up code signing
-        script: |
-          keychain initialize
-          app-store-connect fetch-signing-files "$BUNDLE_ID" --type IOS_APP_STORE || true
-          xcode-project use-profiles || true
-      - name: Build iOS app archive
+          plutil -replace NSCameraUsageDescription -string "QRコードの読み取りにカメラを使います" ios/App/App/Info.plist
+      - name: Set build number
         script: |
           cd ios/App
-          xcodebuild -workspace App.xcworkspace \
-            -scheme App \
-            -sdk iphoneos \
-            -configuration Release \
-            archive -archivePath build/App.xcarchive \
-            -allowProvisioningUpdates
+          agvtool new-version -all $PROJECT_BUILD_NUMBER
+      - name: Set up code signing
+        script: xcode-project use-profiles
+      - name: Build iOS app archive
+        script: |
+          xcode-project build-ipa \
+            --workspace ios/App/App.xcworkspace \
+            --scheme App
     artifacts:
-      - ios/App/build/App.xcarchive/*.ipa
+      - build/ios/ipa/*.ipa
+    publishing:
+      app_store_connect:
+        auth: integration

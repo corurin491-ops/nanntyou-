@@ -32,6 +32,8 @@ workflows:
             paths.forEach(p => {
               if (fs.existsSync(p)) {
                 let content = fs.readFileSync(p, "utf8");
+                content = content.replace(/IPHONEOS_DEPLOYMENT_TARGET = 13.0;/g, "IPHONEOS_DEPLOYMENT_TARGET : '15.0';");
+                // fix replacement syntax
                 content = content.replace(/IPHONEOS_DEPLOYMENT_TARGET = 13.0;/g, "IPHONEOS_DEPLOYMENT_TARGET = 15.0;");
                 fs.writeFileSync(p, content, "utf8");
               }
@@ -60,10 +62,6 @@ workflows:
       - name: Export IPA
         script: |
           xcode-project build-ipa --workspace ios/App/App.xcworkspace --scheme App
-    publishing:
-      app_store_connect:
-        auth: integration
-        submit_to_testflight: true
     artifacts:
       - build/ios/ipa/*.ipa
       - ios/App/build/App.xcarchive/*.ipa

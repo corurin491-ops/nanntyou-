@@ -8,7 +8,7 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
     <script type="module">
         import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
-        import { getFirestore, doc, getDoc, setDoc, updateDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+        import { getFirestore, doc, getDoc, setDoc, updateDoc, deleteDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 
         const firebaseConfig = {
           apiKey: "AIzaSyAS6EfSrw93jlSaaH4Fd5LHYq43C7xD8kc",
@@ -28,8 +28,7 @@
             sessionId = urlParams.get('session');
         }
 
-        const currentBaseUrl = window.location.href.split('?')[0].replace('index.html', '');
-        const partnerUrl = `${currentBaseUrl}partner.html?session=${sessionId}`;
+        const partnerUrl = `https://qr-chat-app555.web.app/partner.html?session=${sessionId}`;
 
         const qrContainer = document.getElementById('qrcode');
         const qrUrlText = document.getElementById('qrUrlText');
@@ -68,19 +67,31 @@
 
         let transcripts = [];
         let isFirstLoad = true;
+        let hasSwitchedToChat = false;
 
         onSnapshot(doc(db, "sessions", sessionId), (docSnap) => {
             if (docSnap.exists()) {
                 const data = docSnap.data();
+                if (data && data.connected && !hasSwitchedToChat) {
+                    hasSwitchedToChat = true;
+                    playAlertSound();
+                    showChatView();
+                }
                 if (data && data.transcripts) {
                     const newList = data.transcripts;
-                    if (!isFirstLoad && newList.length > transcripts.length) {
+                    if (!isFirstLoad && newList.length > transcripts.length && !hasSwitchedToChat) {
+                        hasSwitchedToChat = true;
                         playAlertSound();
                         showChatView();
                     }
                     transcripts = newList;
                     renderChat();
                 }
+            } else {
+                // If session document was deleted (ended), reset host view back to QR screen
+                transcripts = [];
+                hasSwitchedToChat = false;
+                showQrView();
             }
             isFirstLoad = false;
         });
@@ -110,9 +121,9 @@
                 const docRef = doc(db, "sessions", sessionId);
                 const docSnap = await getDoc(docRef);
                 if (!docSnap.exists()) {
-                    await setDoc(docRef, { transcripts: newList });
+                    await setDoc(docRef, { transcripts: newList, connected: true });
                 } else {
-                    await updateDoc(docRef, { transcripts: newList });
+                    await updateDoc(docRef, { transcripts: newList, connected: true });
                 }
             } catch (error) {
                 console.error("Error saving message: ", error);
@@ -178,19 +189,25 @@
             }
         });
 
-        refreshBtn.addEventListener('click', () => {
+        async function endChatSession() {
+            if (sessionId) {
+                try {
+                    await deleteDoc(doc(db, "sessions", sessionId));
+                } catch (e) {
+                    console.error("Error deleting session:", e);
+                }
+            }
             sessionId = Math.random().toString(36).substring(2, 10);
             window.history.pushState({}, '', `?session=${sessionId}`);
             transcripts = [];
             isFirstLoad = true;
+            hasSwitchedToChat = false;
             generateQR();
-            syncMessages([]);
             showQrView();
-        });
+        }
 
-        endBtn.addEventListener('click', () => {
-            refreshBtn.click();
-        });
+        refreshBtn.addEventListener('click', endChatSession);
+        endBtn.addEventListener('click', endChatSession);
     </script>
     <style>
         body {

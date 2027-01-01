@@ -6,7 +6,7 @@
     <title>QRチャット</title>
     <script type="module">
         import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
-        import { getFirestore, doc, getDoc, setDoc, updateDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+        import { getFirestore, doc, getDoc, setDoc, updateDoc, deleteDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 
         const firebaseConfig = {
           apiKey: "AIzaSyAS6EfSrw93jlSaaH4Fd5LHYq43C7xD8kc",
@@ -27,12 +27,13 @@
         const chatBoxEl = document.getElementById('chatBox');
         const messageInputEl = document.getElementById('messageInput');
         const sendBtn = document.getElementById('sendBtn');
-        const micBtn = document.getElementById('micBtn');
+        const endBtn = document.getElementById('endBtn');
 
         if (!sessionId) {
             statusEl.textContent = "❌ セッションIDがありません";
         } else {
             statusEl.textContent = "接続中";
+            setDoc(doc(db, "sessions", sessionId), { connected: true }, { merge: true }).catch(err => console.error(err));
         }
 
         let transcripts = [];
@@ -45,6 +46,10 @@
                         transcripts = data.transcripts;
                         renderChat();
                     }
+                } else {
+                    // If host ended session, show ended message on partner side
+                    chatBoxEl.innerHTML = '<div style="color: #D32F2F; text-align: center; margin-top: 40px; font-weight: bold;">会話が終了しました。</div>';
+                    statusEl.textContent = "終了";
                 }
             });
         }
@@ -55,9 +60,9 @@
                 const docRef = doc(db, "sessions", sessionId);
                 const docSnap = await getDoc(docRef);
                 if (!docSnap.exists()) {
-                    await setDoc(docRef, { transcripts: newList });
+                    await setDoc(docRef, { transcripts: newList, connected: true });
                 } else {
-                    await updateDoc(docRef, { transcripts: newList });
+                    await updateDoc(docRef, { transcripts: newList, connected: true });
                 }
             } catch (error) {
                 console.error("Error saving message: ", error);
@@ -67,7 +72,7 @@
         function renderChat() {
             chatBoxEl.innerHTML = '';
             if (transcripts.length === 0) {
-                chatBoxEl.innerHTML = '<div style="color: gray; text-align: center; margin-top: 40px;">メッセージの送信や音声入力を始めてください</div>';
+                chatBoxEl.innerHTML = '<div style="color: gray; text-align: center; margin-top: 40px;">メッセージを入力して送信してください</div>';
                 return;
             }
             transcripts.forEach(item => {
@@ -110,42 +115,17 @@
             }
         });
 
-        // Web Speech API for voice input
-        const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-        if (SpeechRecognition) {
-            const recognition = new SpeechRecognition();
-            recognition.lang = 'ja-JP';
-            recognition.continuous = false;
-            recognition.interimResults = false;
-
-            micBtn.addEventListener('click', () => {
-                recognition.start();
-                statusEl.textContent = "🎤 音声認識中...";
-                micBtn.style.backgroundColor = "#d93025";
-            });
-
-            recognition.onresult = (event) => {
-                const text = event.results[0][0].transcript;
-                if (text) {
-                    const newList = [...transcripts, { sender: "partner", text: text }];
-                    syncMessages(newList);
+        endBtn.addEventListener('click', async () => {
+            if (sessionId) {
+                try {
+                    await deleteDoc(doc(db, "sessions", sessionId));
+                } catch (e) {
+                    console.error(e);
                 }
-                statusEl.textContent = "接続中";
-                micBtn.style.backgroundColor = "#455A64";
-            };
-
-            recognition.onerror = () => {
-                statusEl.textContent = "接続中";
-                micBtn.style.backgroundColor = "#455A64";
-            };
-
-            recognition.onend = () => {
-                statusEl.textContent = "接続中";
-                micBtn.style.backgroundColor = "#455A64";
-            };
-        } else {
-            micBtn.style.display = 'none';
-        }
+            }
+            chatBoxEl.innerHTML = '<div style="color: #D32F2F; text-align: center; margin-top: 40px; font-weight: bold;">会話を終了しました。</div>';
+            statusEl.textContent = "終了";
+        });
     </script>
     <style>
         body {
@@ -186,6 +166,16 @@
             color: #555;
             font-weight: 500;
         }
+        .end-btn {
+            background-color: transparent;
+            color: #D32F2F;
+            border: 1px solid #D32F2F;
+            padding: 4px 16px;
+            border-radius: 20px;
+            font-weight: bold;
+            cursor: pointer;
+            font-size: 14px;
+        }
         .chat-box {
             flex: 1;
             background: white;
@@ -209,18 +199,15 @@
             outline: none;
             background: white;
         }
-        .btn {
+        .send-btn {
             background-color: #1565C0;
             color: white;
             border: none;
-            padding: 14px 20px;
+            padding: 14px 24px;
             border-radius: 24px;
             font-weight: bold;
             cursor: pointer;
             font-size: 16px;
-        }
-        .mic-btn {
-            background-color: #455A64;
         }
     </style>
 </head>
@@ -228,15 +215,16 @@
     <div class="container">
         <div class="header">
             <h2>QRチャット</h2>
-            <div id="status">接続中</div>
+            <button id="endBtn" class="end-btn">終了</button>
         </div>
+
+        <div id="status" style="margin-bottom: 8px;">接続中</div>
 
         <div id="chatBox" class="chat-box"></div>
 
         <div class="input-bar">
-            <button id="micBtn" class="btn mic-btn">🎤 音声</button>
             <input type="text" id="messageInput" placeholder="メッセージを入力">
-            <button id="sendBtn" class="btn">送信</button>
+            <button id="sendBtn" class="send-btn">送信</button>
         </div>
     </div>
 </body>

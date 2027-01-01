@@ -57,5 +57,13 @@ workflows:
             -configuration Release \
             archive -archivePath build/App.xcarchive \
             -allowProvisioningUpdates
+      - name: Export IPA
+        script: |
+          xcode-project build-ipa --workspace ios/App/App.xcworkspace --scheme App
+    publishing:
+      app_store_connect:
+        auth: nanntyou-
+        submit_to_testflight: true
     artifacts:
+      - build/ios/ipa/*.ipa
       - ios/App/build/App.xcarchive/*.ipa

@@ -83,7 +83,7 @@ fun triggerVibration(context: Context) {
 @Composable
 fun MainScreen() {
     var sessionId by remember { mutableStateOf(UUID.randomUUID().toString().take(8)) }
-    val webUrl = "https://your-webapp-domain.web.app/?session=$sessionId"
+    val webUrl = "https://qr-chat-app555.web.app/partner.html?session=$sessionId"
 
     var transcripts by remember { mutableStateOf(listOf<Map<String, String>>()) }
     var inputMessage by remember { mutableStateOf("") }

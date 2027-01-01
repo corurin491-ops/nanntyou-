@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>QRチャット</title>
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
+        import { getFirestore, doc, getDoc, setDoc, updateDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+
+        const firebaseConfig = {
+            apiKey: "YOUR_API_KEY",
+            authDomain: "YOUR_AUTH_DOMAIN",
+            projectId: "YOUR_PROJECT_ID",
+            storageBucket: "YOUR_STORAGE_BUCKET",
+            messagingSenderId: "YOUR_MESSAGING_SENDER_ID",
+            appId: "YOUR_APP_ID"
+        };
+
+        const app = initializeApp(firebaseConfig);
+        const db = getFirestore(app);
+
+        const urlParams = new URLSearchParams(window.location.search);
+        const sessionId = urlParams.get('session');
+
+        const statusEl = document.getElementById('status');
+        const chatBoxEl = document.getElementById('chatBox');
+        const messageInputEl = document.getElementById('messageInput');
+        const sendBtn = document.getElementById('sendBtn');
+        const micBtn = document.getElementById('micBtn');
+
+        if (!sessionId) {
+            statusEl.textContent = "❌ セッションIDがありません";
+        } else {
+            statusEl.textContent = "接続中";
+        }
+
+        let transcripts = [];
+
+        if (sessionId) {
+            onSnapshot(doc(db, "sessions", sessionId), (docSnap) => {
+                if (docSnap.exists()) {
+                    const data = docSnap.data();
+                    if (data && data.transcripts) {
+                        transcripts = data.transcripts;
+                        renderChat();
+                    }
+                }
+            });
+        }
+
+        async function syncMessages(newList) {
+            if (!sessionId) return;
+            try {
+                const docRef = doc(db, "sessions", sessionId);
+                const docSnap = await getDoc(docRef);
+                if (!docSnap.exists()) {
+                    await setDoc(docRef, { transcripts: newList });
+                } else {
+                    await updateDoc(docRef, { transcripts: newList });
+                }
+            } catch (error) {
+                console.error("Error saving message: ", error);
+            }
+        }
+
+        function renderChat() {
+            chatBoxEl.innerHTML = '';
+            if (transcripts.length === 0) {
+                chatBoxEl.innerHTML = '<div style="color: gray; text-align: center; margin-top: 40px;">メッセージの送信や音声入力を始めてください</div>';
+                return;
+            }
+            transcripts.forEach(item => {
+                const isPartner = (item.sender === "partner");
+                const bubble = document.createElement('div');
+                bubble.style.cssText = `
+                    display: flex;
+                    justify-content: ${isPartner ? 'flex-end' : 'flex-start'};
+                    margin-bottom: 12px;
+                `;
+                const inner = document.createElement('div');
+                inner.style.cssText = `
+                    max-width: 80%;
+                    padding: 12px 18px;
+                    border-radius: 18px;
+                    font-size: 18px;
+                    background-color: ${isPartner ? '#1565C0' : '#E0E0E0'};
+                    color: ${isPartner ? 'white' : 'black'};
+                    word-break: break-all;
+                `;
+                inner.textContent = item.text || item;
+                bubble.appendChild(inner);
+                chatBoxEl.appendChild(bubble);
+            });
+            chatBoxEl.scrollTop = chatBoxEl.scrollHeight;
+        }
+
+        sendBtn.addEventListener('click', () => {
+            const text = messageInputEl.value.trim();
+            if (text) {
+                const newList = [...transcripts, { sender: "partner", text: text }];
+                syncMessages(newList);
+                messageInputEl.value = '';
+            }
+        });
+
+        messageInputEl.addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') {
+                sendBtn.click();
+            }
+        });
+
+        // Web Speech API for voice input
+        const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+        if (SpeechRecognition) {
+            const recognition = new SpeechRecognition();
+            recognition.lang = 'ja-JP';
+            recognition.continuous = false;
+            recognition.interimResults = false;
+
+            micBtn.addEventListener('click', () => {
+                recognition.start();
+                statusEl.textContent = "🎤 音声認識中...";
+                micBtn.style.backgroundColor = "#d93025";
+            });
+
+            recognition.onresult = (event) => {
+                const text = event.results[0][0].transcript;
+                if (text) {
+                    const newList = [...transcripts, { sender: "partner", text: text }];
+                    syncMessages(newList);
+                }
+                statusEl.textContent = "接続中";
+                micBtn.style.backgroundColor = "#455A64";
+            };
+
+            recognition.onerror = () => {
+                statusEl.textContent = "接続中";
+                micBtn.style.backgroundColor = "#455A64";
+            };
+
+            recognition.onend = () => {
+                statusEl.textContent = "接続中";
+                micBtn.style.backgroundColor = "#455A64";
+            };
+        } else {
+            micBtn.style.display = 'none';
+        }
+    </script>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            background-color: #F4F6F9;
+            color: #333;
+            margin: 0;
+            padding: 0;
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+            box-sizing: border-box;
+        }
+        .container {
+            max-width: 500px;
+            width: 100%;
+            height: 100%;
+            margin: 0 auto;
+            background: #F4F6F9;
+            display: flex;
+            flex-direction: column;
+            padding: 16px;
+            box-sizing: border-box;
+        }
+        .header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 12px;
+        }
+        .header h2 {
+            margin: 0;
+            color: #1A237E;
+            font-size: 20px;
+        }
+        #status {
+            font-size: 14px;
+            color: #555;
+            font-weight: 500;
+        }
+        .chat-box {
+            flex: 1;
+            background: white;
+            border-radius: 12px;
+            padding: 16px;
+            overflow-y: auto;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.05);
+            margin-bottom: 12px;
+        }
+        .input-bar {
+            display: flex;
+            gap: 8px;
+            align-items: center;
+        }
+        input[type="text"] {
+            flex: 1;
+            padding: 14px 16px;
+            border: 1px solid #ccc;
+            border-radius: 24px;
+            font-size: 16px;
+            outline: none;
+            background: white;
+        }
+        .btn {
+            background-color: #1565C0;
+            color: white;
+            border: none;
+            padding: 14px 20px;
+            border-radius: 24px;
+            font-weight: bold;
+            cursor: pointer;
+            font-size: 16px;
+        }
+        .mic-btn {
+            background-color: #455A64;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h2>QRチャット</h2>
+            <div id="status">接続中</div>
+        </div>
+
+        <div id="chatBox" class="chat-box"></div>
+
+        <div class="input-bar">
+            <button id="micBtn" class="btn mic-btn">🎤 音声</button>
+            <input type="text" id="messageInput" placeholder="メッセージを入力">
+            <button id="sendBtn" class="btn">送信</button>
+        </div>
+    </div>
+</body>
+</html>

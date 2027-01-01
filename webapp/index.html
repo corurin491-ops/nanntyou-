@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>QRチャット - 難聴者向けホスト画面</title>
+    <title>QRチャット - 難聴者向け</title>
     <!-- QRCode.js for generating QR code -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
     <script type="module">
@@ -28,8 +28,8 @@
             sessionId = urlParams.get('session');
         }
 
-        const currentBaseUrl = window.location.href.split('?')[0].replace('index.html', '');
-        const partnerUrl = `${currentBaseUrl}partner.html?session=${sessionId}`;
+        // Always point to public Firebase Hosting URL for partner.html so scanning works from any phone (iOS/Android)
+        const partnerUrl = `https://qr-chat-app555.web.app/partner.html?session=${sessionId}`;
 
         const qrContainer = document.getElementById('qrcode');
         const qrUrlText = document.getElementById('qrUrlText');
@@ -55,8 +55,8 @@
             qrContainer.innerHTML = "";
             new QRCode(qrContainer, {
                 text: partnerUrl,
-                width: 220,
-                height: 220,
+                width: 240,
+                height: 240,
                 colorDark: "#1A237E",
                 colorLight: "#ffffff",
                 correctLevel: QRCode.CorrectLevel.H
@@ -76,7 +76,7 @@
                     const newList = data.transcripts;
                     if (!isFirstLoad && newList.length > transcripts.length) {
                         playAlertSound();
-                        showChatView();
+                        showChatView(); // Automatically switch to chat when partner sends message / connects
                     }
                     transcripts = newList;
                     renderChat();
@@ -191,14 +191,6 @@
         endBtn.addEventListener('click', () => {
             refreshBtn.click();
         });
-
-        window.switchTab = function(tabIndex) {
-            if (tabIndex === 0) {
-                showChatView();
-            } else {
-                showQrView();
-            }
-        }
     </script>
     <style>
         body {
@@ -206,7 +198,7 @@
             background-color: #F4F6F9;
             color: #333;
             margin: 0;
-            padding: 0;
+            padding: 16px;
             display: flex;
             flex-direction: column;
             height: 100vh;
@@ -214,8 +206,6 @@
         }
         .main-content {
             flex: 1;
-            padding: 16px;
-            overflow-y: auto;
             display: flex;
             flex-direction: column;
             max-width: 500px;
@@ -232,23 +222,23 @@
         }
         h1 {
             color: #1A237E;
-            margin: 8px 0;
-            font-size: 24px;
+            margin: 4px 0;
+            font-size: 22px;
         }
         .notice-card {
             background-color: #FFF3D6;
             border-radius: 16px;
-            padding: 16px;
-            font-size: 16px;
+            padding: 14px;
+            font-size: 15px;
             font-weight: 500;
             color: #333;
-            line-height: 1.5;
+            line-height: 1.4;
             box-shadow: 0 2px 6px rgba(0,0,0,0.05);
-            margin-bottom: 12px;
+            margin-bottom: 8px;
         }
         .qr-card {
             background: white;
-            padding: 16px;
+            padding: 14px;
             border-radius: 16px;
             box-shadow: 0 4px 12px rgba(0,0,0,0.1);
             display: flex;
@@ -258,8 +248,8 @@
         .footer-text {
             color: #555;
             font-weight: 500;
-            font-size: 16px;
-            margin: 8px 0;
+            font-size: 15px;
+            margin: 6px 0;
         }
         .action-btn {
             background-color: #455A64;
@@ -269,7 +259,7 @@
             border-radius: 20px;
             font-weight: bold;
             cursor: pointer;
-            font-size: 16px;
+            font-size: 15px;
             width: 100%;
         }
         #chatView {
@@ -301,7 +291,7 @@
             background-color: transparent;
             color: #D32F2F;
             border: 1px solid #D32F2F;
-            padding: 4px 12px;
+            padding: 4px 16px;
             border-radius: 20px;
             font-weight: bold;
             cursor: pointer;
@@ -340,30 +330,11 @@
             cursor: pointer;
             font-size: 16px;
         }
-        .nav-bar {
-            display: flex;
-            background: white;
-            border-top: 1px solid #ddd;
-            height: 60px;
-        }
-        .nav-item {
-            flex: 1;
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            justify-content: center;
-            cursor: pointer;
-            color: #666;
-            font-size: 12px;
-            font-weight: 500;
-        }
-        .nav-item.active {
-            color: #1565C0;
-        }
     </style>
 </head>
 <body>
     <div class="main-content">
+        <!-- QR View (Default) -->
         <div id="qrView">
             <h1>QRチャット</h1>
             <div class="notice-card">
@@ -373,10 +344,11 @@
                 <div id="qrcode"></div>
             </div>
             <div class="footer-text">相手の読み取りを待っています…</div>
-            <div id="qrUrlText" style="font-size: 12px; color: #888; word-break: break-all; margin-top: 4px;"></div>
+            <div id="qrUrlText" style="font-size: 11px; color: #888; word-break: break-all; margin-top: 2px;"></div>
             <button id="refreshBtn" class="action-btn">QRコードを更新 (新しい会話)</button>
         </div>
 
+        <!-- Chat View (Auto transitions when partner connects) -->
         <div id="chatView">
             <div class="chat-header">
                 <h2 id="status">相手が参加しました</h2>
@@ -391,15 +363,6 @@
                 <input type="text" id="messageInput" placeholder="メッセージを入力">
                 <button id="sendBtn" class="send-btn">送信</button>
             </div>
-        </div>
-    </div>
-
-    <div class="nav-bar">
-        <div class="nav-item" onclick="switchTab(0)">
-            <span>💬 チャット</span>
-        </div>
-        <div class="nav-item active" onclick="switchTab(1)">
-            <span>📷 QRコード</span>
         </div>
     </div>
 </body>

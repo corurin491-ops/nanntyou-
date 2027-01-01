@@ -6,6 +6,9 @@ workflows:
     environment:
       vars:
         BUNDLE_ID: "com.example.nanntyou"
+      ios_signing:
+        distribution_type: app_store
+        bundle_identifier: com.example.nanntyou
       xcode: latest
       cocoapods: default
     scripts:

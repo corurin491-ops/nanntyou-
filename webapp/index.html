@@ -11,12 +11,12 @@
         import { getFirestore, doc, getDoc, setDoc, updateDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 
         const firebaseConfig = {
-            apiKey: "YOUR_API_KEY",
-            authDomain: "YOUR_AUTH_DOMAIN",
-            projectId: "YOUR_PROJECT_ID",
-            storageBucket: "YOUR_STORAGE_BUCKET",
-            messagingSenderId: "YOUR_MESSAGING_SENDER_ID",
-            appId: "YOUR_APP_ID"
+          apiKey: "AIzaSyAS6EfSrw93jlSaaH4Fd5LHYq43C7xD8kc",
+          authDomain: "qr-chat-app555.firebaseapp.com",
+          projectId: "qr-chat-app555",
+          storageBucket: "qr-chat-app555.firebasestorage.app",
+          messagingSenderId: "1093314171110",
+          appId: "1:1093314171110:web:f17485f55954b5d9d7eb27"
         };
 
         const app = initializeApp(firebaseConfig);
@@ -28,8 +28,8 @@
             sessionId = urlParams.get('session');
         }
 
-        // Always point to public Firebase Hosting URL for partner.html so scanning works from any phone (iOS/Android)
-        const partnerUrl = `https://qr-chat-app555.web.app/partner.html?session=${sessionId}`;
+        const currentBaseUrl = window.location.href.split('?')[0].replace('index.html', '');
+        const partnerUrl = `${currentBaseUrl}partner.html?session=${sessionId}`;
 
         const qrContainer = document.getElementById('qrcode');
         const qrUrlText = document.getElementById('qrUrlText');
@@ -76,7 +76,7 @@
                     const newList = data.transcripts;
                     if (!isFirstLoad && newList.length > transcripts.length) {
                         playAlertSound();
-                        showChatView(); // Automatically switch to chat when partner sends message / connects
+                        showChatView();
                     }
                     transcripts = newList;
                     renderChat();

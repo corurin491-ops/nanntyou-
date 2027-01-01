@@ -21,28 +21,6 @@ workflows:
       - name: Sync Capacitor
         script: |
           npx @capacitor/cli sync ios
-      - name: Configure Podfile cleanly with single post_install
-        script: |
-          node -e '
-            const fs = require("fs");
-            const podfile = "ios/App/Podfile";
-            if (fs.existsSync(podfile)) {
-              let content = fs.readFileSync(podfile, "utf8");
-              
-              // 1. Update platform version to 15.0
-              content = content.replace(/platform :ios, .[0-9.]+\./g, "platform :ios, \x2715.0\x27");
-              
-              // 2. Remove any existing post_install blocks to prevent duplicates
-              content = content.replace(/post_install do \|installer\|[\s\S]*?end/g, "");
-              
-              // 3. Append exactly one clean post_install block at the end
-              content += "\n\npost_install do |installer|\n  begin\n    assertDeploymentTarget(installer)\n  rescue\n  end\n  installer.pods_project.targets.each do |target|\n    target.build_configurations.each do |config|\n      config.build_settings[\x27IPHONEOS_DEPLOYMENT_TARGET\x27] = \x2715.0\x27\n    end\n  end\nend\n";
-              
-              fs.writeFileSync(podfile, content, "utf8");
-              console.log("Podfile successfully updated with single clean post_install");
-            }
-          '
-          npx @capacitor/cli sync ios
       - name: Set up code signing
         script: |
           keychain initialize

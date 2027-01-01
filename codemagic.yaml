@@ -21,6 +21,24 @@ workflows:
       - name: Sync Capacitor
         script: |
           npx @capacitor/cli sync ios
+      - name: Force iOS Deployment Target to 15.0 in pbxproj
+        script: |
+          node -e '
+            const fs = require("fs");
+            const paths = [
+              "ios/App/App.xcodeproj/project.pbxproj",
+              "ios/App/Pods/Pods.xcodeproj/project.pbxproj"
+            ];
+            paths.forEach(p => {
+              if (fs.existsSync(p)) {
+                let content = fs.readFileSync(p, "utf8");
+                content = content.replace(/IPHONEOS_DEPLOYMENT_TARGET = 13\.0;/g, "IPHONEOS_DEPLOYMENT_TARGET = 15.0;");
+                content = content.replace(/IPHONEOS_DEPLOYMENT_TARGET = 12\.0;/g, "IPHONEOS_DEPLOYMENT_TARGET = 15.0;");
+                fs.writeFileSync(p, content, "utf8");
+                console.log("Forced deployment target to 15.0 in " + p);
+              }
+            });
+          '
       - name: Set up code signing
         script: |
           keychain initialize

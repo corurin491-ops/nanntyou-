@@ -62,7 +62,7 @@ workflows:
           xcode-project build-ipa --workspace ios/App/App.xcworkspace --scheme App
     publishing:
       app_store_connect:
-        auth: nanntyou-
+        auth: integration
         submit_to_testflight: true
     artifacts:
       - build/ios/ipa/*.ipa

@@ -1,0 +1,351 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>QRチャット - 館内放送作成・配信ポータル</title>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            background-color: #F4F6F9;
+            color: #333;
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            box-sizing: border-box;
+        }
+        .container {
+            max-width: 600px;
+            width: 100%;
+            background: white;
+            padding: 30px;
+            border-radius: 16px;
+            box-shadow: 0 4px 16px rgba(0,0,0,0.08);
+            box-sizing: border-box;
+            margin-top: 20px;
+        }
+        h1 {
+            color: #1A237E;
+            font-size: 26px;
+            margin-top: 0;
+            text-align: center;
+        }
+        .intro-box {
+            background-color: #FFF3D6;
+            border-radius: 12px;
+            padding: 18px;
+            font-size: 15px;
+            line-height: 1.6;
+            color: #333;
+            margin-bottom: 24px;
+        }
+        .intro-box h3 {
+            margin-top: 0;
+            color: #1A237E;
+        }
+        .form-group {
+            margin-bottom: 16px;
+        }
+        label {
+            display: block;
+            font-weight: bold;
+            margin-bottom: 6px;
+            color: #333;
+        }
+        input[type="email"], input[type="password"], input[type="text"] {
+            width: 100%;
+            padding: 12px 16px;
+            border: 1px solid #ccc;
+            border-radius: 10px;
+            font-size: 15px;
+            box-sizing: border-box;
+            outline: none;
+        }
+        input[type="email"]:focus, input[type="password"]:focus, input[type="text"]:focus {
+            border-color: #1565C0;
+            box-shadow: 0 0 0 3px rgba(21,101,192,0.1);
+        }
+        .btn {
+            background-color: #1565C0;
+            color: white;
+            border: none;
+            padding: 14px;
+            border-radius: 10px;
+            font-size: 16px;
+            font-weight: bold;
+            width: 100%;
+            cursor: pointer;
+        }
+        .btn-secondary {
+            background-color: #455A64;
+        }
+        .auth-box {
+            background: #F8F9FA;
+            padding: 20px;
+            border-radius: 12px;
+            border: 1px solid #ddd;
+            margin-bottom: 20px;
+        }
+        .history-list {
+            margin-top: 30px;
+            border-top: 2px solid #E8EAF6;
+            padding-top: 20px;
+        }
+        .history-item {
+            background: #F8F9FA;
+            border: 1px solid #ddd;
+            padding: 12px 16px;
+            border-radius: 10px;
+            margin-bottom: 10px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .history-item a {
+            color: #1565C0;
+            font-weight: bold;
+            text-decoration: none;
+        }
+        .footer-note {
+            text-align: center;
+            font-size: 13px;
+            color: #666;
+            margin-top: 20px;
+        }
+    </style>
+</head>
+<body>
+    <div style="max-width: 600px; width: 100%; margin: 0 auto 8px auto;">
+        <a href="index.html" style="color: #1565C0; text-decoration: none; font-weight: bold; font-size: 14px;">← アプリ（ホーム）へ戻る</a>
+    </div>
+    <div class="container">
+        <h1>📢 放送室の作成・配信ポータル</h1>
+        <div style="text-align: center; font-weight: bold; color: #555; margin-bottom: 20px;">施設スタッフ・管理者向け管理画面</div>
+
+        <!-- Explanatory Notice Card about Broadcast Room Purpose -->
+        <div class="intro-box">
+            <h3>【放送室（チャンネル）の目的について】</h3>
+            <p><strong>放送室（チャンネル）</strong>とは、駅のホーム、遊園地、災害時の避難所などの施設ごとに作成する「リアルタイム情報の一斉配信ルーム」です。</p>
+            <p>ここで施設名を入力して放送室を作成すると、専用の<strong>QRコード</strong>と<strong>チャンネルID</strong>が発行されます。それを現地のポスターとして掲示することで、来場者や避難者の方々がご自身のスマホ（アプリの「館内受信」タブ）でカメラをかざすかIDを入力するだけで、アナウンスや緊急情報をリアルタイムの文字テロップとして受け取ることができるようになります。</p>
+            <p style="margin-bottom: 0;">また、メールアドレスでログイン（または新規登録）していただくことで、ブラウザを閉じても作成した放送室や送信履歴がクラウド上に安全に保存・維持され、どの端末からでも管理を継続できるようになっています。</p>
+        </div>
+
+        <!-- Auth Section -->
+        <div id="authSection" class="auth-box">
+            <h3 style="margin-top: 0; color: #1A237E;">スタッフログイン / 新規登録</h3>
+            <p style="font-size: 13px; color: #666;">放送室をクラウド上で維持・同期管理するため、ログインまたはアカウント作成を行ってください。</p>
+            <div class="form-group">
+                <label>メールアドレス</label>
+                <input type="email" id="emailInput" placeholder="staff@example.com">
+            </div>
+            <div class="form-group">
+                <label>パスワード</label>
+                <input type="password" id="passwordInput" placeholder="パスワード（6文字以上）">
+            </div>
+            <div style="display: flex; gap: 10px;">
+                <button id="loginBtn" class="btn">ログイン</button>
+                <button id="signupBtn" class="btn btn-secondary">新規登録</button>
+            </div>
+        </div>
+
+        <!-- Portal Section (Shown when logged in) -->
+        <div id="portalSection" style="display: none;">
+            <div style="display: flex; justify-content: space-between; align-items: center; background: #E8F5E9; padding: 10px 16px; border-radius: 10px; margin-bottom: 20px;">
+                <span style="font-size: 14px; color: #2E7D32; font-weight: bold;">👤 ログイン中: <span id="userEmail"></span></span>
+                <button id="logoutBtn" style="background: none; border: none; color: #D32F2F; font-weight: bold; cursor: pointer; font-size: 13px;">ログアウト</button>
+            </div>
+
+            <div class="form-group">
+                <label for="facilityName">新しい放送室（施設名・場所名）を作成</label>
+                <input type="text" id="facilityName" placeholder="例: JR東京駅 1番線ホーム / 渋谷区避難所A">
+            </div>
+
+            <button id="createBtn" class="btn">放送室とQRコードを作成</button>
+
+            <div class="history-list">
+                <h3 style="color: #1A237E; font-size: 16px; margin-top: 0;">📁 あなたのアカウントで作成した放送室一覧</h3>
+                <div id="myRoomsList">
+                    <div style="color: gray; font-size: 14px;">読み込み中...</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
+        import { getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
+        import { getFirestore, collection, query, where, getDocs, doc, setDoc } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+
+        const firebaseConfig = {
+          apiKey: "AIzaSyAS6EfSrw93jlSaaH4Fd5LHYq43C7xD8kc",
+          authDomain: "qr-chat-app555.firebaseapp.com",
+          projectId: "qr-chat-app555",
+          storageBucket: "qr-chat-app555.firebasestorage.app",
+          messagingSenderId: "1093314171110",
+          appId: "1:1093314171110:web:f17485f55954b5d9d7eb27"
+        };
+
+        const app = initializeApp(firebaseConfig);
+        const auth = getAuth(app);
+        const db = getFirestore(app);
+
+        const authSection = document.getElementById('authSection');
+        const portalSection = document.getElementById('portalSection');
+        const userEmailSpan = document.getElementById('userEmail');
+        const loginBtn = document.getElementById('loginBtn');
+        const signupBtn = document.getElementById('signupBtn');
+        const logoutBtn = document.getElementById('logoutBtn');
+        const emailInput = document.getElementById('emailInput');
+        const passwordInput = document.getElementById('passwordInput');
+        const myRoomsListEl = document.getElementById('myRoomsList');
+
+        onAuthStateChanged(auth, async (user) => {
+            if (user) {
+                authSection.style.display = 'none';
+                portalSection.style.display = 'block';
+                userEmailSpan.textContent = user.email;
+                loadMyRooms(user.uid);
+            } else {
+                authSection.style.display = 'block';
+                portalSection.style.display = 'none';
+            }
+        });
+
+        loginBtn.addEventListener('click', async () => {
+            const email = emailInput.value.trim();
+            const password = passwordInput.value.trim();
+            if (!email || !password) {
+                alert('メールアドレスとパスワードを入力してください');
+                return;
+            }
+            try {
+                await signInWithEmailAndPassword(auth, email, password);
+            } catch (error) {
+                alert('ログイン失敗: ' + error.message);
+            }
+        });
+
+        signupBtn.addEventListener('click', async () => {
+            const email = emailInput.value.trim();
+            const password = passwordInput.value.trim();
+            if (!email || !password) {
+                alert('メールアドレスとパスワードを入力してください');
+                return;
+            }
+            try {
+                await createUserWithEmailAndPassword(auth, email, password);
+                alert('アカウントを作成しログインしました！');
+            } catch (error) {
+                alert('登録失敗: ' + error.message);
+            }
+        });
+
+        logoutBtn.addEventListener('click', () => {
+            signOut(auth);
+        });
+
+        async function loadMyRooms(uid) {
+            myRoomsListEl.innerHTML = '<div style="color: gray; font-size: 14px;">読み込み中...</div>';
+            try {
+                const q = query(collection(db, "broadcasts"), where("ownerId", "==", uid));
+                const querySnapshot = await getDocs(q);
+
+                let localRooms = [];
+                try {
+                    localRooms = JSON.parse(localStorage.getItem('my_broadcast_rooms_' + uid) || '[]');
+                } catch(e) {}
+
+                if (querySnapshot.empty && localRooms.length === 0) {
+                    myRoomsListEl.innerHTML = '<div style="color: gray; font-size: 14px;">作成した放送室はありません</div>';
+                    return;
+                }
+
+                myRoomsListEl.innerHTML = '';
+                const foundIds = new Set();
+
+                querySnapshot.forEach((docSnap) => {
+                    const data = docSnap.data();
+                    const facilityId = docSnap.id;
+                    foundIds.add(facilityId);
+                    const name = data.name || '無名の施設';
+                    appendRoomItem(facilityId, name);
+                });
+
+                localRooms.forEach(room => {
+                    if (!foundIds.has(room.id)) {
+                        appendRoomItem(room.id, room.name);
+                    }
+                });
+
+            } catch (e) {
+                console.error("Error loading rooms:", e);
+                // Fallback to localStorage if query fails (e.g. missing index)
+                let localRooms = [];
+                try {
+                    localRooms = JSON.parse(localStorage.getItem('my_broadcast_rooms_' + uid) || '[]');
+                } catch(err) {}
+
+                if (localRooms.length === 0) {
+                    myRoomsListEl.innerHTML = `<div style="color: red; font-size: 13px;">読み込みエラー: ${e.message}</div>`;
+                } else {
+                    myRoomsListEl.innerHTML = '';
+                    localRooms.forEach(room => {
+                        appendRoomItem(room.id, room.name);
+                    });
+                }
+            }
+        }
+
+        function appendRoomItem(facilityId, name) {
+            const div = document.createElement('div');
+            div.className = 'history-item';
+            div.innerHTML = `
+                <div>
+                    <div style="font-weight: bold; color: #333;">${name}</div>
+                    <div style="font-size: 12px; color: #888; font-family: monospace;">ID: ${facilityId}</div>
+                </div>
+                <a href="staff.html?id=${facilityId}">管理画面を開く →</a>
+            `;
+            myRoomsListEl.appendChild(div);
+        }
+
+        document.getElementById('createBtn').addEventListener('click', async () => {
+            const name = document.getElementById('facilityName').value.trim();
+            if (!name) {
+                alert('施設名・場所名を入力してください');
+                return;
+            }
+            const user = auth.currentUser;
+            if (!user) {
+                alert('ログインしてください');
+                return;
+            }
+
+            const facilityId = Math.random().toString(36).substring(2, 10);
+            try {
+                await setDoc(doc(db, "broadcasts", facilityId), {
+                    name: name,
+                    ownerId: user.uid,
+                    announcements: [],
+                    listeners: []
+                });
+                localStorage.setItem('facility_name_' + facilityId, name);
+
+                // Save to localStorage fallback per user
+                let rooms = [];
+                try {
+                    rooms = JSON.parse(localStorage.getItem('my_broadcast_rooms_' + user.uid) || '[]');
+                } catch(e) {}
+                rooms.push({ id: facilityId, name: name });
+                localStorage.setItem('my_broadcast_rooms_' + user.uid, JSON.stringify(rooms));
+
+                window.location.href = `staff.html?id=${facilityId}`;
+            } catch (error) {
+                alert('チャンネル作成エラー: ' + error.message);
+            }
+        });
+    </script>
+</body>
+</html>

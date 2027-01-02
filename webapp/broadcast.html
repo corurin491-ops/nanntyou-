@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>QRチャット - 館内放送・情報一斉配信システム</title>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            background-color: #F4F6F9;
+            color: #333;
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            box-sizing: border-box;
+        }
+        .container {
+            max-width: 600px;
+            width: 100%;
+            background: white;
+            padding: 30px;
+            border-radius: 16px;
+            box-shadow: 0 4px 16px rgba(0,0,0,0.08);
+            box-sizing: border-box;
+            margin-top: 20px;
+        }
+        h1 {
+            color: #1A237E;
+            font-size: 26px;
+            margin-top: 0;
+            text-align: center;
+        }
+        .intro-box {
+            background-color: #FFF3D6;
+            border-radius: 12px;
+            padding: 18px;
+            font-size: 16px;
+            line-height: 1.6;
+            color: #333;
+            margin-bottom: 24px;
+        }
+        .intro-box h3 {
+            margin-top: 0;
+            color: #1A237E;
+        }
+        .form-group {
+            margin-bottom: 20px;
+        }
+        label {
+            display: block;
+            font-weight: bold;
+            margin-bottom: 8px;
+            color: #333;
+        }
+        input[type="text"] {
+            width: 100%;
+            padding: 14px 16px;
+            border: 1px solid #ccc;
+            border-radius: 12px;
+            font-size: 16px;
+            box-sizing: border-box;
+            outline: none;
+        }
+        input[type="text"]:focus {
+            border-color: #1565C0;
+            box-shadow: 0 0 0 3px rgba(21,101,192,0.1);
+        }
+        .create-btn {
+            background-color: #1565C0;
+            color: white;
+            border: none;
+            padding: 16px;
+            border-radius: 12px;
+            font-size: 18px;
+            font-weight: bold;
+            width: 100%;
+            cursor: pointer;
+            box-shadow: 0 4px 12px rgba(21,101,192,0.3);
+            transition: background-color 0.2s;
+        }
+        .create-btn:hover {
+            background-color: #0D47A1;
+        }
+        .footer-note {
+            text-align: center;
+            font-size: 13px;
+            color: #666;
+            margin-top: 20px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>📢 QRチャット</h1>
+        <div style="text-align: center; font-weight: bold; color: #555; margin-bottom: 20px;">館内放送・情報一斉配信システム</div>
+
+        <div class="intro-box">
+            <h3>【システムについて】</h3>
+            <p>駅のホーム、遊園地、災害時の避難所などでは音声によるアナウンスが行われますが、耳が聞こえにくい方・聞こえない方にとっては重要な情報をキャッチするのが困難です。</p>
+            <p>このシステムは、<strong>施設スタッフがブラウザから定型文やテキストを送ると、利用者が現地のQRコードを読み取るだけで、リアルタイムの文字テロップとして手元に一斉配信（ブロードキャスト）される</strong>バリアフリー情報配信ツールです。</p>
+            <hr style="border: none; border-top: 1px solid #FFE0B2; margin: 16px 0;">
+            <h3 style="margin-bottom: 8px;">【スタッフの方へ】</h3>
+            <p style="margin-bottom: 0;">下の入力欄に「JR東京駅 1番線ホーム」や「〇〇中学校 避難所受付」などの場所名を入力し、「チャンネルを作成」を押してください。一瞬で専用のQRコードと管理画面が発行されます。</p>
+        </div>
+
+        <div class="form-group">
+            <label for="facilityName">施設名・場所名を入力</label>
+            <input type="text" id="facilityName" placeholder="例: JR東京駅 1番線ホーム / 渋谷区避難所A">
+        </div>
+
+        <button id="createBtn" class="create-btn">チャンネルとQRコードを作成</button>
+
+        <div class="footer-note">
+            事前登録不要・パスワードなしで緊急時でもすぐにご利用いただけます。
+        </div>
+    </div>
+
+    <script>
+        document.getElementById('createBtn').addEventListener('click', () => {
+            const name = document.getElementById('facilityName').value.trim();
+            if (!name) {
+                alert('施設名・場所名を入力してください');
+                return;
+            }
+            // Generate unique facility ID
+            const facilityId = Math.random().toString(36).substring(2, 10);
+            // Save name in localStorage for staff view
+            localStorage.setItem('facility_name_' + facilityId, name);
+
+            // Redirect to staff management & broadcasting screen
+            window.location.href = `staff.html?id=${facilityId}`;
+        });
+
+        document.getElementById('facilityName').addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') {
+                document.getElementById('createBtn').click();
+            }
+        });
+    </script>
+</body>
+</html>

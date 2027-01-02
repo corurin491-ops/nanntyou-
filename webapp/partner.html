@@ -6,7 +6,7 @@
     <title>QRチャット</title>
     <script type="module">
         import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
-        import { getFirestore, doc, getDoc, setDoc, updateDoc, deleteDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+        import { getFirestore, doc, getDoc, setDoc, updateDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 
         const firebaseConfig = {
           apiKey: "AIzaSyAS6EfSrw93jlSaaH4Fd5LHYq43C7xD8kc",
@@ -48,8 +48,10 @@
                     }
                 } else {
                     // If host ended session, show ended message on partner side
-                    chatBoxEl.innerHTML = '<div style="color: #D32F2F; text-align: center; margin-top: 40px; font-weight: bold;">会話が終了しました。</div>';
+                    chatBoxEl.innerHTML = '<div style="color: #D32F2F; text-align: center; margin-top: 40px; font-weight: bold;">ホスト側によって会話が終了されました。</div>';
                     statusEl.textContent = "終了";
+                    messageInputEl.disabled = true;
+                    sendBtn.disabled = true;
                 }
             });
         }
@@ -115,16 +117,13 @@
             }
         });
 
-        endBtn.addEventListener('click', async () => {
-            if (sessionId) {
-                try {
-                    await deleteDoc(doc(db, "sessions", sessionId));
-                } catch (e) {
-                    console.error(e);
-                }
-            }
+        // Partner's local end button: closes/hides their own screen without deleting the server session (so host keeps the record)
+        endBtn.addEventListener('click', () => {
             chatBoxEl.innerHTML = '<div style="color: #D32F2F; text-align: center; margin-top: 40px; font-weight: bold;">会話を終了しました。</div>';
             statusEl.textContent = "終了";
+            messageInputEl.disabled = true;
+            sendBtn.disabled = true;
+            endBtn.style.display = 'none';
         });
     </script>
     <style>

@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>QRチャット - 館内放送受信</title>
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
+        import { getFirestore, doc, getDoc, setDoc, updateDoc, arrayUnion, arrayRemove, onSnapshot } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+
+        const firebaseConfig = {
+          apiKey: "AIzaSyAS6EfSrw93jlSaaH4Fd5LHYq43C7xD8kc",
+          authDomain: "qr-chat-app555.firebaseapp.com",
+          projectId: "qr-chat-app555",
+          storageBucket: "qr-chat-app555.firebasestorage.app",
+          messagingSenderId: "1093314171110",
+          appId: "1:1093314171110:web:f17485f55954b5d9d7eb27"
+        };
+
+        const app = initializeApp(firebaseConfig);
+        const db = getFirestore(app);
+
+        const urlParams = new URLSearchParams(window.location.search);
+        const facilityId = urlParams.get('id');
+
+        const feedBoxEl = document.getElementById('feedBox');
+        const statusEl = document.getElementById('status');
+        const fontSizeSlider = document.getElementById('fontSizeSlider');
+        const notificationBanner = document.getElementById('notificationBanner');
+        const bannerText = document.getElementById('bannerText');
+        const exitBtn = document.getElementById('exitBtn');
+
+        let currentFontSize = '22px';
+        fontSizeSlider.addEventListener('input', (e) => {
+            currentFontSize = e.target.value + 'px';
+            document.querySelectorAll('.broadcast-item').forEach(el => {
+                el.style.fontSize = currentFontSize;
+            });
+        });
+
+        const clientId = Math.random().toString(36).substring(2, 10);
+
+        if (!facilityId) {
+            feedBoxEl.innerHTML = '<div style="color: red; text-align: center; margin-top: 50px;">無効なQRコードです。</div>';
+            statusEl.textContent = "エラー";
+        } else {
+            const docRef = doc(db, "broadcasts", facilityId);
+
+            // Register visitor presence
+            getDoc(docRef).then(docSnap => {
+                if (!docSnap.exists()) {
+                    setDoc(docRef, { announcements: [], listeners: [clientId] });
+                } else {
+                    updateDoc(docRef, { listeners: arrayUnion(clientId) });
+                }
+            }).catch(err => console.error(err));
+
+            // Clean up presence on exit or unload
+            window.addEventListener('beforeunload', () => {
+                updateDoc(docRef, { listeners: arrayRemove(clientId) }).catch(() => {});
+            });
+
+            exitBtn.addEventListener('click', async () => {
+                try {
+                    await updateDoc(docRef, { listeners: arrayRemove(clientId) });
+                } catch (e) {}
+                window.location.href = 'index.html';
+            });
+
+            let broadcasts = [];
+            let isFirstLoad = true;
+
+            onSnapshot(docRef, (docSnap) => {
+                if (docSnap.exists()) {
+                    const data = docSnap.data();
+                    if (data && data.announcements) {
+                        const newList = data.announcements;
+                        if (!isFirstLoad && newList.length > broadcasts.length) {
+                            const latestMsg = newList[newList.length - 1].text;
+                            triggerAlert(latestMsg);
+                        }
+                        broadcasts = newList;
+                        renderFeed();
+                    }
+                }
+                isFirstLoad = false;
+            });
+        }
+
+        function triggerAlert(msg) {
+            // Vibration
+            if (navigator.vibrate) {
+                navigator.vibrate([300, 100, 300, 100, 300]);
+            }
+            // Audio beep
+            try {
+                const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(659.25, audioCtx.currentTime); // E5
+                gain.gain.setValueAtTime(0.15, audioCtx.currentTime);
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+                osc.start();
+                osc.stop(audioCtx.currentTime + 0.4);
+            } catch (e) {
+                console.error(e);
+            }
+
+            // Visual Notification Banner (Toast)
+            bannerText.textContent = "新着放送: " + msg;
+            notificationBanner.style.transform = 'translateY(0)';
+            setTimeout(() => {
+                notificationBanner.style.transform = 'translateY(-120%)';
+            }, 5000);
+        }
+
+        function renderFeed() {
+            feedBoxEl.innerHTML = '';
+            if (broadcasts.length === 0) {
+                feedBoxEl.innerHTML = '<div style="color: gray; text-align: center; margin-top: 60px; font-size: 18px;">施設からの館内放送をお待ちしております…</div>';
+                statusEl.textContent = "放送待機中";
+                return;
+            }
+            statusEl.textContent = "受信中 (リアルタイム)";
+            [...broadcasts].reverse().forEach(item => {
+                const div = document.createElement('div');
+                div.className = 'broadcast-item';
+                div.style.cssText = `
+                    background: white;
+                    border-left: 6px solid #1565C0;
+                    padding: 16px 20px;
+                    margin-bottom: 12px;
+                    border-radius: 12px;
+                    box-shadow: 0 2px 8px rgba(0,0,0,0.06);
+                    font-size: ${currentFontSize};
+                    font-weight: 500;
+                    line-height: 1.5;
+                    color: #222;
+                `;
+                div.innerHTML = `<div style="font-size: 13px; color: #1565C0; font-weight: bold; margin-bottom: 4px;">🕒 ${item.timestamp} のお知らせ</div>${item.text}`;
+                feedBoxEl.appendChild(div);
+            });
+        }
+    </script>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            background-color: #F4F6F9;
+            color: #333;
+            margin: 0;
+            padding: 16px;
+            padding-top: max(16px, env(safe-area-inset-top));
+            padding-bottom: max(16px, env(safe-area-inset-bottom));
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+            box-sizing: border-box;
+        }
+        .container {
+            max-width: 600px;
+            width: 100%;
+            height: 100%;
+            margin: 0 auto;
+            display: flex;
+            flex-direction: column;
+            position: relative;
+        }
+        .header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            background: white;
+            padding: 14px 20px;
+            border-radius: 14px;
+            box-shadow: 0 2px 6px rgba(0,0,0,0.05);
+            margin-bottom: 12px;
+        }
+        .header h2 {
+            margin: 0;
+            color: #1A237E;
+            font-size: 18px;
+        }
+        #status {
+            font-size: 13px;
+            color: #2E7D32;
+            font-weight: bold;
+            background: #E8F5E9;
+            padding: 4px 10px;
+            border-radius: 12px;
+        }
+        .exit-btn {
+            background-color: #FFEBEE;
+            color: #D32F2F;
+            border: 1px solid #D32F2F;
+            padding: 6px 14px;
+            border-radius: 16px;
+            font-weight: bold;
+            cursor: pointer;
+            font-size: 13px;
+        }
+        .font-resize {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 14px;
+            color: #555;
+            margin-bottom: 12px;
+            background: white;
+            padding: 10px 16px;
+            border-radius: 12px;
+            box-shadow: 0 1px 4px rgba(0,0,0,0.04);
+        }
+        .feed-box {
+            flex: 1;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+        }
+        /* Visual Toast Banner */
+        #notificationBanner {
+            position: fixed;
+            top: 16px;
+            left: 50%;
+            transform: translateX(-50%) translateY(-120%);
+            width: 90%;
+            max-width: 500px;
+            background: #1A237E;
+            color: white;
+            padding: 14px 20px;
+            border-radius: 12px;
+            box-shadow: 0 6px 20px rgba(0,0,0,0.2);
+            z-index: 1000;
+            font-size: 16px;
+            font-weight: bold;
+            transition: transform 0.3s ease-in-out;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            box-sizing: border-box;
+        }
+    </style>
+</head>
+<body>
+    <!-- Visual Toast Banner Notification -->
+    <div id="notificationBanner">
+        <span>📢</span>
+        <span id="bannerText" style="flex: 1;">新着メッセージがあります</span>
+    </div>
+
+    <div class="container">
+        <div class="header">
+            <h2>📢 館内放送受信</h2>
+            <div style="display: flex; align-items: center; gap: 8px;">
+                <div id="status">接続中</div>
+                <button id="exitBtn" class="exit-btn">退出する</button>
+            </div>
+        </div>
+
+        <div class="font-resize">
+            <span>文字サイズ:</span>
+            <input type="range" id="fontSizeSlider" min="18" max="40" value="22" style="width: 120px;">
+        </div>
+
+        <div id="feedBox" class="feed-box"></div>
+    </div>
+</body>
+</html>

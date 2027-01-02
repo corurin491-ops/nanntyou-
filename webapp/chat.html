@@ -1,0 +1,395 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>QRチャット - 1対1対話</title>
+    <!-- QRCode.js for generating QR code -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
+        import { getFirestore, doc, getDoc, setDoc, updateDoc, deleteDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+
+        const firebaseConfig = {
+          apiKey: "AIzaSyAS6EfSrw93jlSaaH4Fd5LHYq43C7xD8kc",
+          authDomain: "qr-chat-app555.firebaseapp.com",
+          projectId: "qr-chat-app555",
+          storageBucket: "qr-chat-app555.firebasestorage.app",
+          messagingSenderId: "1093314171110",
+          appId: "1:1093314171110:web:f17485f55954b5d9d7eb27"
+        };
+
+        const app = initializeApp(firebaseConfig);
+        const db = getFirestore(app);
+
+        let sessionId = Math.random().toString(36).substring(2, 10);
+        const urlParams = new URLSearchParams(window.location.search);
+        if (urlParams.has('session')) {
+            sessionId = urlParams.get('session');
+        }
+
+        const partnerUrl = `https://qr-chat-app555.web.app/partner.html?session=${sessionId}`;
+
+        const qrContainer = document.getElementById('qrcode');
+        const qrUrlText = document.getElementById('qrUrlText');
+        const qrView = document.getElementById('qrView');
+        const chatView = document.getElementById('chatView');
+        const chatBoxEl = document.getElementById('chatBox');
+        const messageInputEl = document.getElementById('messageInput');
+        const sendBtn = document.getElementById('sendBtn');
+        const statusEl = document.getElementById('status');
+        const refreshBtn = document.getElementById('refreshBtn');
+        const endBtn = document.getElementById('endBtn');
+        const fontSizeSlider = document.getElementById('fontSizeSlider');
+
+        let currentFontSize = '18px';
+        fontSizeSlider.addEventListener('input', (e) => {
+            currentFontSize = e.target.value + 'px';
+            document.querySelectorAll('.chat-bubble').forEach(el => {
+                el.style.fontSize = currentFontSize;
+            });
+        });
+
+        function generateQR() {
+            qrContainer.innerHTML = "";
+            new QRCode(qrContainer, {
+                text: partnerUrl,
+                width: 240,
+                height: 240,
+                colorDark: "#1A237E",
+                colorLight: "#ffffff",
+                correctLevel: QRCode.CorrectLevel.H
+            });
+            qrUrlText.textContent = partnerUrl;
+        }
+
+        generateQR();
+
+        let transcripts = [];
+        let isFirstLoad = true;
+        let hasSwitchedToChat = false;
+
+        onSnapshot(doc(db, "sessions", sessionId), (docSnap) => {
+            if (docSnap.exists()) {
+                const data = docSnap.data();
+                if (data && data.connected && !hasSwitchedToChat) {
+                    hasSwitchedToChat = true;
+                    playAlertSound();
+                    showChatView();
+                }
+                if (data && data.transcripts) {
+                    const newList = data.transcripts;
+                    if (!isFirstLoad && newList.length > transcripts.length && !hasSwitchedToChat) {
+                        hasSwitchedToChat = true;
+                        playAlertSound();
+                        showChatView();
+                    }
+                    transcripts = newList;
+                    renderChat();
+                }
+            } else {
+                transcripts = [];
+                hasSwitchedToChat = false;
+                showQrView();
+            }
+            isFirstLoad = false;
+        });
+
+        function playAlertSound() {
+            if (navigator.vibrate) {
+                navigator.vibrate([200, 100, 200]);
+            }
+            try {
+                const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(587.33, audioCtx.currentTime);
+                gain.gain.setValueAtTime(0.1, audioCtx.currentTime);
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+                osc.start();
+                osc.stop(audioCtx.currentTime + 0.3);
+            } catch (e) {
+                console.error(e);
+            }
+        }
+
+        async function syncMessages(newList) {
+            try {
+                const docRef = doc(db, "sessions", sessionId);
+                const docSnap = await getDoc(docRef);
+                if (!docSnap.exists()) {
+                    await setDoc(docRef, { transcripts: newList, connected: true });
+                } else {
+                    await updateDoc(docRef, { transcripts: newList, connected: true });
+                }
+            } catch (error) {
+                console.error("Error saving message: ", error);
+            }
+        }
+
+        function renderChat() {
+            chatBoxEl.innerHTML = '';
+            if (transcripts.length === 0) {
+                chatBoxEl.innerHTML = '<div style="color: gray; text-align: center; margin-top: 40px;">相手からのメッセージを待っています…</div>';
+                statusEl.textContent = "相手の参加を待っています…";
+                return;
+            }
+            statusEl.textContent = "相手が参加しました";
+            transcripts.forEach(item => {
+                const isHost = (item.sender === "host");
+                const bubble = document.createElement('div');
+                bubble.style.cssText = `
+                    display: flex;
+                    justify-content: ${isHost ? 'flex-end' : 'flex-start'};
+                    margin-bottom: 12px;
+                `;
+                const inner = document.createElement('div');
+                inner.className = 'chat-bubble';
+                inner.style.cssText = `
+                    max-width: 80%;
+                    padding: 12px 18px;
+                    border-radius: 18px;
+                    font-size: ${currentFontSize};
+                    background-color: ${isHost ? '#1565C0' : '#E0E0E0'};
+                    color: ${isHost ? 'white' : 'black'};
+                    word-break: break-all;
+                `;
+                inner.textContent = item.text || item;
+                bubble.appendChild(inner);
+                chatBoxEl.appendChild(bubble);
+            });
+            chatBoxEl.scrollTop = chatBoxEl.scrollHeight;
+        }
+
+        function showChatView() {
+            qrView.style.display = 'none';
+            chatView.style.display = 'flex';
+        }
+
+        function showQrView() {
+            chatView.style.display = 'none';
+            qrView.style.display = 'flex';
+        }
+
+        sendBtn.addEventListener('click', () => {
+            const text = messageInputEl.value.trim();
+            if (text) {
+                const newList = [...transcripts, { sender: "host", text: text }];
+                syncMessages(newList);
+                messageInputEl.value = '';
+            }
+        });
+
+        messageInputEl.addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') {
+                sendBtn.click();
+            }
+        });
+
+        async function endChatSession() {
+            if (sessionId) {
+                try {
+                    await deleteDoc(doc(db, "sessions", sessionId));
+                } catch (e) {
+                    console.error("Error deleting session:", e);
+                }
+            }
+            sessionId = Math.random().toString(36).substring(2, 10);
+            window.history.pushState({}, '', `?session=${sessionId}`);
+            transcripts = [];
+            isFirstLoad = true;
+            hasSwitchedToChat = false;
+            generateQR();
+            showQrView();
+        }
+
+        refreshBtn.addEventListener('click', endChatSession);
+        endBtn.addEventListener('click', endChatSession);
+    </script>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            background-color: #F4F6F9;
+            color: #333;
+            margin: 0;
+            padding: 16px;
+            padding-top: max(16px, env(safe-area-inset-top));
+            padding-bottom: max(16px, env(safe-area-inset-bottom));
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+            box-sizing: border-box;
+        }
+        .main-content {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            max-width: 500px;
+            width: 100%;
+            margin: 0 auto;
+            box-sizing: border-box;
+        }
+        #qrView {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: space-between;
+            height: 100%;
+        }
+        h1 {
+            color: #1A237E;
+            margin: 4px 0;
+            font-size: 22px;
+        }
+        .notice-card {
+            background-color: #FFF3D6;
+            border-radius: 16px;
+            padding: 14px;
+            font-size: 15px;
+            font-weight: 500;
+            color: #333;
+            line-height: 1.4;
+            box-shadow: 0 2px 6px rgba(0,0,0,0.05);
+            margin-bottom: 8px;
+        }
+        .qr-card {
+            background: white;
+            padding: 14px;
+            border-radius: 16px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+        .footer-text {
+            color: #555;
+            font-weight: 500;
+            font-size: 15px;
+            margin: 6px 0;
+        }
+        .action-btn {
+            background-color: #455A64;
+            color: white;
+            border: none;
+            padding: 12px 24px;
+            border-radius: 20px;
+            font-weight: bold;
+            cursor: pointer;
+            font-size: 15px;
+            width: 100%;
+        }
+        #chatView {
+            display: none;
+            flex-direction: column;
+            height: 100%;
+        }
+        .chat-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 12px 16px;
+            background: white;
+            border-radius: 14px;
+            margin-bottom: 12px;
+            box-shadow: 0 2px 6px rgba(0,0,0,0.05);
+            flex-wrap: wrap;
+            gap: 8px;
+        }
+        .chat-header h2 {
+            margin: 0;
+            color: #1A237E;
+            font-size: 17px;
+        }
+        .font-resize {
+            display: flex;
+            align-items: center;
+            gap: 4px;
+            font-size: 13px;
+            color: #555;
+        }
+        .end-btn {
+            background-color: #FFEBEE;
+            color: #D32F2F;
+            border: 1px solid #D32F2F;
+            padding: 8px 18px;
+            border-radius: 20px;
+            font-weight: bold;
+            cursor: pointer;
+            font-size: 15px;
+            min-height: 40px;
+        }
+        .chat-box {
+            flex: 1;
+            background: white;
+            border-radius: 12px;
+            padding: 16px;
+            overflow-y: auto;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.05);
+            margin-bottom: 12px;
+        }
+        .input-bar {
+            display: flex;
+            gap: 8px;
+            align-items: center;
+        }
+        input[type="text"] {
+            flex: 1;
+            padding: 14px 16px;
+            border: 1px solid #ccc;
+            border-radius: 24px;
+            font-size: 16px;
+            outline: none;
+            background: white;
+        }
+        .send-btn {
+            background-color: #1565C0;
+            color: white;
+            border: none;
+            padding: 14px 24px;
+            border-radius: 24px;
+            font-weight: bold;
+            cursor: pointer;
+            font-size: 16px;
+        }
+    </style>
+</head>
+<body>
+    <div style="max-width: 500px; margin: 0 auto 8px auto;">
+        <a href="index.html" style="color: #1565C0; text-decoration: none; font-weight: bold; font-size: 14px;">← ホームへ戻る</a>
+    </div>
+    <div class="main-content">
+        <!-- QR View (Default) -->
+        <div id="qrView">
+            <h1>QRチャット (1対1対話)</h1>
+            <div class="notice-card">
+                私は耳が聞こえにくいため、スマホを通じて文字で会話させてください。QRコードを読み取ると、アプリを入れなくてもWeb上でチャット画面が開き、連絡先を交換することなく会話できます。ぜひご協力いただけませんか。
+            </div>
+            <div class="qr-card">
+                <div id="qrcode"></div>
+            </div>
+            <div class="footer-text">相手の読み取りを待っています…</div>
+            <div id="qrUrlText" style="font-size: 11px; color: #888; word-break: break-all; margin-top: 2px;"></div>
+            <button id="refreshBtn" class="action-btn">QRコードを更新 (新しい会話)</button>
+        </div>
+
+        <!-- Chat View (Auto transitions when partner connects) -->
+        <div id="chatView">
+            <div class="chat-header">
+                <h2 id="status">相手が参加しました</h2>
+                <div class="font-resize">
+                    <span>字:</span>
+                    <input type="range" id="fontSizeSlider" min="16" max="36" value="18" style="width: 70px;">
+                </div>
+                <button id="endBtn" class="end-btn">会話を終了</button>
+            </div>
+            <div id="chatBox" class="chat-box"></div>
+            <div class="input-bar">
+                <input type="text" id="messageInput" placeholder="メッセージを入力">
+                <button id="sendBtn" class="send-btn">送信</button>
+            </div>
+        </div>
+    </div>
+</body>
+</html>

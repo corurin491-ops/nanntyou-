@@ -2,13 +2,15 @@
 <html lang="ja">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>QRチャット - 難聴者向け</title>
-    <!-- QRCode.js for generating QR code -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>QRチャット - 難聴者向けコミュニケーション</title>
+    <!-- QRCode.js -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+    <!-- Html5-qrcode -->
+    <script src="https://unpkg.com/html5-qrcode" type="text/javascript"></script>
     <script type="module">
         import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
-        import { getFirestore, doc, getDoc, setDoc, updateDoc, deleteDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+        import { getFirestore, doc, getDoc, setDoc, updateDoc, deleteDoc, arrayUnion, arrayRemove, onSnapshot } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 
         const firebaseConfig = {
           apiKey: "AIzaSyAS6EfSrw93jlSaaH4Fd5LHYq43C7xD8kc",
@@ -22,15 +24,36 @@
         const app = initializeApp(firebaseConfig);
         const db = getFirestore(app);
 
+        // ==================== TAB SWITCHING (2 TABS: QR筆談 & 館内受信) ====================
+        window.switchTab = function(tabIndex) {
+            document.querySelectorAll('.tab-content').forEach((el, idx) => {
+                el.style.display = (idx === tabIndex) ? 'flex' : 'none';
+            });
+            document.querySelectorAll('.nav-item').forEach((el, idx) => {
+                if (idx === tabIndex) {
+                    el.classList.add('active');
+                } else {
+                    el.classList.remove('active');
+                }
+            });
+            if (tabIndex !== 1 && html5QrCode && html5QrCode.isScanning) {
+                html5QrCode.stop().catch(() => {});
+                document.getElementById('reader').style.display = 'none';
+            }
+        };
+
+        // ==================== TAB 0: 1-ON-1 CHAT (QR筆談) ====================
         let sessionId = Math.random().toString(36).substring(2, 10);
         const urlParams = new URLSearchParams(window.location.search);
         if (urlParams.has('session')) {
             sessionId = urlParams.get('session');
         }
 
-        const partnerUrl = `https://qr-chat-app555.web.app/partner.html?session=${sessionId}`;
+        const currentBaseUrl = window.location.href.split('?')[0];
+        const partnerUrl = `${currentBaseUrl.replace('index.html', '')}partner.html?session=${sessionId}`;
 
         const qrContainer = document.getElementById('qrcode');
+        const printQrContainer = document.getElementById('printQrcode');
         const qrUrlText = document.getElementById('qrUrlText');
         const qrView = document.getElementById('qrView');
         const chatView = document.getElementById('chatView');
@@ -52,17 +75,27 @@
 
         function generateQR() {
             qrContainer.innerHTML = "";
+            if (printQrContainer) printQrContainer.innerHTML = "";
             new QRCode(qrContainer, {
                 text: partnerUrl,
-                width: 240,
-                height: 240,
+                width: 200,
+                height: 200,
                 colorDark: "#1A237E",
                 colorLight: "#ffffff",
                 correctLevel: QRCode.CorrectLevel.H
             });
+            if (printQrContainer) {
+                new QRCode(printQrContainer, {
+                    text: partnerUrl,
+                    width: 300,
+                    height: 300,
+                    colorDark: "#000000",
+                    colorLight: "#ffffff",
+                    correctLevel: QRCode.CorrectLevel.H
+                });
+            }
             qrUrlText.textContent = partnerUrl;
         }
-
         generateQR();
 
         let transcripts = [];
@@ -88,7 +121,6 @@
                     renderChat();
                 }
             } else {
-                // If session document was deleted (ended), reset host view back to QR screen
                 transcripts = [];
                 hasSwitchedToChat = false;
                 showQrView();
@@ -111,9 +143,7 @@
                 gain.connect(audioCtx.destination);
                 osc.start();
                 osc.stop(audioCtx.currentTime + 0.3);
-            } catch (e) {
-                console.error(e);
-            }
+            } catch (e) {}
         }
 
         async function syncMessages(newList) {
@@ -126,7 +156,7 @@
                     await updateDoc(docRef, { transcripts: newList, connected: true });
                 }
             } catch (error) {
-                console.error("Error saving message: ", error);
+                console.error(error);
             }
         }
 
@@ -141,22 +171,10 @@
             transcripts.forEach(item => {
                 const isHost = (item.sender === "host");
                 const bubble = document.createElement('div');
-                bubble.style.cssText = `
-                    display: flex;
-                    justify-content: ${isHost ? 'flex-end' : 'flex-start'};
-                    margin-bottom: 12px;
-                `;
+                bubble.style.cssText = `display: flex; justify-content: ${isHost ? 'flex-end' : 'flex-start'}; margin-bottom: 12px;`;
                 const inner = document.createElement('div');
                 inner.className = 'chat-bubble';
-                inner.style.cssText = `
-                    max-width: 80%;
-                    padding: 12px 18px;
-                    border-radius: 18px;
-                    font-size: ${currentFontSize};
-                    background-color: ${isHost ? '#1565C0' : '#E0E0E0'};
-                    color: ${isHost ? 'white' : 'black'};
-                    word-break: break-all;
-                `;
+                inner.style.cssText = `max-width: 80%; padding: 12px 18px; border-radius: 18px; font-size: ${currentFontSize}; background-color: ${isHost ? '#1565C0' : '#E0E0E0'}; color: ${isHost ? 'white' : 'black'}; word-break: break-all;`;
                 inner.textContent = item.text || item;
                 bubble.appendChild(inner);
                 chatBoxEl.appendChild(bubble);
@@ -184,18 +202,12 @@
         });
 
         messageInputEl.addEventListener('keypress', (e) => {
-            if (e.key === 'Enter') {
-                sendBtn.click();
-            }
+            if (e.key === 'Enter') sendBtn.click();
         });
 
         async function endChatSession() {
             if (sessionId) {
-                try {
-                    await deleteDoc(doc(db, "sessions", sessionId));
-                } catch (e) {
-                    console.error("Error deleting session:", e);
-                }
+                try { await deleteDoc(doc(db, "sessions", sessionId)); } catch (e) {}
             }
             sessionId = Math.random().toString(36).substring(2, 10);
             window.history.pushState({}, '', `?session=${sessionId}`);
@@ -208,6 +220,192 @@
 
         refreshBtn.addEventListener('click', endChatSession);
         endBtn.addEventListener('click', endChatSession);
+
+
+        // ==================== TAB 1: MULTI-CHANNEL BROADCAST RECEIVER LOGIC ====================
+        const joinChannelBtn = document.getElementById('joinChannelBtn');
+        const scanQrBtn = document.getElementById('scanQrBtn');
+        const channelInput = document.getElementById('channelInput');
+        const subscribedListEl = document.getElementById('subscribedList');
+        const unifiedFeedBox = document.getElementById('unifiedFeedBox');
+        const rxFontSizeSlider = document.getElementById('rxFontSizeSlider');
+        const notificationBanner = document.getElementById('notificationBanner');
+        const bannerText = document.getElementById('bannerText');
+
+        let rxClientId = Math.random().toString(36).substring(2, 10);
+        let subscribedChannels = JSON.parse(localStorage.getItem('subscribed_channels') || '[]'); // array of { id, name }
+        let channelBroadcasts = {}; // { facilityId: { name, announcements: [] } }
+        let html5QrCode = null;
+        let activeUnsubscribers = {}; // { facilityId: unsubscribeFn }
+
+        rxFontSizeSlider.addEventListener('input', (e) => {
+            const size = e.target.value + 'px';
+            document.querySelectorAll('.rx-item').forEach(el => el.style.fontSize = size);
+        });
+
+        joinChannelBtn.addEventListener('click', () => {
+            let val = channelInput.value.trim();
+            if (!val) {
+                alert('チャンネルIDを入力してください');
+                return;
+            }
+            if (val.includes('id=')) {
+                val = val.split('id=')[1].split('&')[0];
+            }
+            addChannel(val);
+            channelInput.value = '';
+        });
+
+        scanQrBtn.addEventListener('click', () => {
+            const readerDiv = document.getElementById('reader');
+            readerDiv.style.display = 'block';
+            if (!html5QrCode) {
+                html5QrCode = new Html5Qrcode("reader");
+            }
+            html5QrCode.start(
+                { facingMode: "environment" },
+                { fps: 10, qrbox: { width: 250, height: 250 } },
+                (decodedText) => {
+                    html5QrCode.stop().then(() => {
+                        readerDiv.style.display = 'none';
+                        let val = decodedText.trim();
+                        if (val.includes('id=')) {
+                            val = val.split('id=')[1].split('&')[0];
+                        }
+                        addChannel(val);
+                    }).catch(() => {});
+                },
+                (errorMessage) => {}
+            ).catch(err => {
+                alert('カメラの起動に失敗しました（カメラ権限をご確認ください）');
+                readerDiv.style.display = 'none';
+            });
+        });
+
+        async function addChannel(facilityId) {
+            if (subscribedChannels.some(c => c.id === facilityId)) {
+                alert('すでに購読中のチャンネルです');
+                return;
+            }
+
+            const docRef = doc(db, "broadcasts", facilityId);
+            try {
+                const docSnap = await getDoc(docRef);
+                let facilityName = '館内放送';
+                if (docSnap.exists()) {
+                    const data = docSnap.data();
+                    facilityName = data.name || '館内放送';
+                    await updateDoc(docRef, { listeners: arrayUnion(rxClientId) });
+                } else {
+                    await setDoc(docRef, { announcements: [], listeners: [rxClientId], name: '館内放送' });
+                }
+
+                subscribedChannels.push({ id: facilityId, name: facilityName });
+                localStorage.setItem('subscribed_channels', JSON.stringify(subscribedChannels));
+                initAllSubscriptions();
+            } catch (e) {
+                alert('チャンネルへの接続に失敗しました: ' + e.message);
+            }
+        }
+
+        window.removeChannel = async function(facilityId) {
+            if (activeUnsubscribers[facilityId]) {
+                activeUnsubscribers[facilityId]();
+                delete activeUnsubscribers[facilityId];
+            }
+            try {
+                await updateDoc(doc(db, "broadcasts", facilityId), { listeners: arrayRemove(rxClientId) });
+            } catch (e) {}
+
+            subscribedChannels = subscribedChannels.filter(c => c.id !== facilityId);
+            localStorage.setItem('subscribed_channels', JSON.stringify(subscribedChannels));
+            delete channelBroadcasts[facilityId];
+            initAllSubscriptions();
+        };
+
+        function initAllSubscriptions() {
+            // Render subscribed list
+            if (subscribedChannels.length === 0) {
+                subscribedListEl.innerHTML = '<div style="color: gray; font-size: 14px; text-align: center; padding: 10px;">購読中のチャンネルはありません。QRスキャンまたはID入力で追加してください。</div>';
+                unifiedFeedBox.innerHTML = '<div style="color: gray; text-align: center; margin-top: 40px;">チャンネルを追加するとここにタイムラインが表示されます。</div>';
+                return;
+            }
+
+            subscribedListEl.innerHTML = '';
+            subscribedChannels.forEach(c => {
+                const tag = document.createElement('div');
+                tag.style.cssText = `background: #E8F5E9; border: 1px solid #C8E6C9; padding: 8px 12px; border-radius: 20px; display: inline-flex; align-items: center; gap: 8px; font-size: 13px; font-weight: bold; color: #2E7D32;`;
+                tag.innerHTML = `<span>📢 ${c.name}</span> <span style="cursor: pointer; color: #D32F2F; font-weight: bold;" onclick="removeChannel('${c.id}')">✕</span>`;
+                subscribedListEl.appendChild(tag);
+            });
+
+            // Listen to each channel
+            subscribedChannels.forEach(c => {
+                if (activeUnsubscribers[c.id]) return; // already listening
+
+                const docRef = doc(db, "broadcasts", c.id);
+                let isFirst = true;
+
+                const unsub = onSnapshot(docRef, (docSnap) => {
+                    if (docSnap.exists()) {
+                        const data = docSnap.data();
+                        if (data) {
+                            if (data.name) {
+                                c.name = data.name; // update name if changed
+                            }
+                            const anns = data.announcements || [];
+                            if (!isFirst && anns.length > (channelBroadcasts[c.id]?.length || 0)) {
+                                const latest = anns[anns.length - 1].text;
+                                triggerRxAlert(c.name, latest);
+                            }
+                            channelBroadcasts[c.id] = anns.map(a => ({ ...a, facilityName: c.name }));
+                            renderUnifiedFeed();
+                        }
+                    }
+                    isFirst = false;
+                });
+                activeUnsubscribers[c.id] = unsub;
+            });
+            renderUnifiedFeed();
+        }
+
+        function triggerRxAlert(facilityName, msg) {
+            playAlertSound();
+            bannerText.textContent = `[${facilityName}] 新着: ${msg}`;
+            notificationBanner.style.transform = 'translateY(0)';
+            setTimeout(() => {
+                notificationBanner.style.transform = 'translateY(-120%)';
+            }, 5000);
+        }
+
+        function renderUnifiedFeed() {
+            unifiedFeedBox.innerHTML = '';
+            let allAnns = [];
+            Object.values(channelBroadcasts).forEach(list => {
+                allAnns = allAnns.concat(list);
+            });
+
+            if (allAnns.length === 0) {
+                unifiedFeedBox.innerHTML = '<div style="color: gray; text-align: center; margin-top: 50px;">購読中の施設からの館内放送をお待ちしております…</div>';
+                return;
+            }
+
+            // Sort by timestamp descending (newest first)
+            allAnns.sort((a, b) => (b.timestamp || '').localeCompare(a.timestamp || ''));
+
+            allAnns.forEach(item => {
+                const div = document.createElement('div');
+                div.className = 'rx-item';
+                div.style.cssText = `background: white; border-left: 6px solid #1565C0; padding: 14px 18px; margin-bottom: 10px; border-radius: 12px; box-shadow: 0 2px 8px rgba(0,0,0,0.06); font-size: ${rxFontSizeSlider.value}px; font-weight: 500; line-height: 1.5; color: #222;`;
+                div.innerHTML = `<div style="display: flex; justify-content: space-between; font-size: 12px; color: #1565C0; font-weight: bold; margin-bottom: 4px;"><span>📢 ${item.facilityName}</span><span>🕒 ${item.timestamp}</span></div>${item.text}`;
+                unifiedFeedBox.appendChild(div);
+            });
+        }
+
+        // Initialize on page load
+        window.addEventListener('DOMContentLoaded', () => {
+            initAllSubscriptions();
+        });
     </script>
     <style>
         body {
@@ -216,170 +414,136 @@
             color: #333;
             margin: 0;
             padding: 16px;
+            padding-top: max(16px, env(safe-area-inset-top));
+            padding-bottom: max(80px, env(safe-area-inset-bottom));
             display: flex;
             flex-direction: column;
             height: 100vh;
             box-sizing: border-box;
         }
-        .main-content {
-            flex: 1;
-            display: flex;
-            flex-direction: column;
-            max-width: 500px;
-            width: 100%;
-            margin: 0 auto;
-            box-sizing: border-box;
-        }
-        #qrView {
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            justify-content: space-between;
-            height: 100%;
-        }
-        h1 {
-            color: #1A237E;
-            margin: 4px 0;
-            font-size: 22px;
-        }
-        .notice-card {
-            background-color: #FFF3D6;
-            border-radius: 16px;
-            padding: 14px;
-            font-size: 15px;
-            font-weight: 500;
-            color: #333;
-            line-height: 1.4;
-            box-shadow: 0 2px 6px rgba(0,0,0,0.05);
-            margin-bottom: 8px;
-        }
-        .qr-card {
-            background: white;
-            padding: 14px;
-            border-radius: 16px;
-            box-shadow: 0 4px 12px rgba(0,0,0,0.1);
-            display: flex;
-            justify-content: center;
-            align-items: center;
-        }
-        .footer-text {
-            color: #555;
-            font-weight: 500;
-            font-size: 15px;
-            margin: 6px 0;
-        }
-        .action-btn {
-            background-color: #455A64;
-            color: white;
-            border: none;
-            padding: 12px 24px;
-            border-radius: 20px;
-            font-weight: bold;
-            cursor: pointer;
-            font-size: 15px;
-            width: 100%;
-        }
-        #chatView {
+        .tab-content {
             display: none;
             flex-direction: column;
-            height: 100%;
-        }
-        .chat-header {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            margin-bottom: 12px;
-            flex-wrap: wrap;
-            gap: 8px;
-        }
-        .chat-header h2 {
-            margin: 0;
-            color: #1A237E;
-            font-size: 18px;
-        }
-        .font-resize {
-            display: flex;
-            align-items: center;
-            gap: 4px;
-            font-size: 13px;
-            color: #555;
-        }
-        .end-btn {
-            background-color: transparent;
-            color: #D32F2F;
-            border: 1px solid #D32F2F;
-            padding: 4px 16px;
-            border-radius: 20px;
-            font-weight: bold;
-            cursor: pointer;
-            font-size: 14px;
-        }
-        .chat-box {
             flex: 1;
-            background: white;
-            border-radius: 12px;
-            padding: 16px;
-            overflow-y: auto;
-            box-shadow: 0 2px 8px rgba(0,0,0,0.05);
-            margin-bottom: 12px;
+            max-width: 900px;
+            width: 100%;
+            margin: 0 auto;
         }
-        .input-bar {
+        .tab-content:first-of-type {
             display: flex;
-            gap: 8px;
-            align-items: center;
         }
-        input[type="text"] {
-            flex: 1;
-            padding: 14px 16px;
-            border: 1px solid #ccc;
-            border-radius: 24px;
-            font-size: 16px;
-            outline: none;
-            background: white;
+        h1 { color: #1A237E; font-size: 22px; text-align: center; margin-top: 0; }
+        h2 { color: #1A237E; font-size: 18px; margin-top: 0; border-bottom: 2px solid #E8EAF6; padding-bottom: 6px; }
+        .card { background: white; padding: 20px; border-radius: 16px; box-shadow: 0 4px 12px rgba(0,0,0,0.06); box-sizing: border-box; display: flex; flex-direction: column; flex: 1; }
+        .notice-card { background-color: #FFF3D6; border-radius: 14px; padding: 14px; font-size: 14px; line-height: 1.4; margin-bottom: 12px; }
+
+        .nav-bar {
+            position: fixed;
+            bottom: 0; left: 0; right: 0;
+            height: 64px; background: white; border-top: 1px solid #ddd;
+            display: flex; justify-content: space-around; align-items: center;
+            z-index: 1000; padding-bottom: env(safe-area-inset-bottom);
         }
-        .send-btn {
-            background-color: #1565C0;
-            color: white;
-            border: none;
-            padding: 14px 24px;
-            border-radius: 24px;
-            font-weight: bold;
-            cursor: pointer;
-            font-size: 16px;
+        .nav-item { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; cursor: pointer; color: #666; font-size: 12px; font-weight: 500; height: 100%; }
+        .nav-item.active { color: #1565C0; font-weight: bold; }
+        .nav-icon { font-size: 20px; margin-bottom: 2px; }
+
+        .action-btn { background-color: #455A64; color: white; border: none; padding: 12px; border-radius: 20px; font-weight: bold; cursor: pointer; width: 100%; font-size: 15px; }
+        .send-btn { background-color: #1565C0; color: white; border: none; padding: 12px 20px; border-radius: 10px; font-weight: bold; cursor: pointer; }
+        .scan-btn { background-color: #2E7D32; color: white; border: none; padding: 14px 20px; border-radius: 12px; font-weight: bold; cursor: pointer; width: 100%; font-size: 16px; margin-bottom: 12px; box-shadow: 0 4px 10px rgba(46,125,50,0.3); }
+        input[type="text"] { width: 100%; padding: 12px 16px; border: 1px solid #ccc; border-radius: 10px; font-size: 15px; outline: none; box-sizing: border-box; }
+
+        #notificationBanner {
+            position: fixed; top: 16px; left: 50%; transform: translateX(-50%) translateY(-120%);
+            width: 90%; max-width: 500px; background: #1A237E; color: white;
+            padding: 14px 20px; border-radius: 12px; box-shadow: 0 6px 20px rgba(0,0,0,0.2);
+            z-index: 2000; font-size: 15px; font-weight: bold; transition: transform 0.3s ease-in-out;
+            display: flex; align-items: center; gap: 10px; box-sizing: border-box;
         }
     </style>
 </head>
 <body>
-    <div class="main-content">
-        <!-- QR View (Default) -->
-        <div id="qrView">
-            <h1>QRチャット</h1>
-            <div class="notice-card">
-                私は耳が聞こえにくいため、スマホを通じて文字で会話させてください。QRコードを読み取ると、アプリを入れなくてもWeb上でチャット画面が開き、連絡先を交換することなく会話できます。ぜひご協力いただけませんか。
-            </div>
-            <div class="qr-card">
-                <div id="qrcode"></div>
-            </div>
-            <div class="footer-text">相手の読み取りを待っています…</div>
-            <div id="qrUrlText" style="font-size: 11px; color: #888; word-break: break-all; margin-top: 2px;"></div>
-            <button id="refreshBtn" class="action-btn">QRコードを更新 (新しい会話)</button>
-        </div>
+    <div id="notificationBanner">
+        <span>📢</span>
+        <span id="bannerText" style="flex: 1;">新着メッセージがあります</span>
+    </div>
 
-        <!-- Chat View (Auto transitions when partner connects) -->
-        <div id="chatView">
-            <div class="chat-header">
-                <h2 id="status">相手が参加しました</h2>
-                <div class="font-resize">
-                    <span>字:</span>
-                    <input type="range" id="fontSizeSlider" min="16" max="36" value="18" style="width: 70px;">
+    <!-- ==================== TAB 0: QR筆談 (1対1対話) ==================== -->
+    <div id="tab0" class="tab-content" style="display: flex;">
+        <div class="card" style="flex: 1; display: flex; flex-direction: column;">
+            <div id="qrView" style="display: flex; flex-direction: column; align-items: center; justify-content: space-between; flex: 1;">
+                <h1>QR筆談 (1対1対話)</h1>
+                <div class="notice-card">
+                    私は耳が聞こえにくいため、スマホを通じて文字で会話させてください。QRコードを読み取ると、アプリを入れなくてもWeb上でチャット画面が開き、連絡先を交換することなく会話できます。
                 </div>
-                <button id="endBtn" class="end-btn">終了</button>
+                <div style="background: white; padding: 12px; border-radius: 16px; box-shadow: 0 4px 12px rgba(0,0,0,0.1);">
+                    <div id="qrcode"></div>
+                </div>
+                <div style="color: #555; font-weight: 500; font-size: 14px; margin: 4px 0;">相手の読み取りを待っています…</div>
+                <div id="qrUrlText" style="font-size: 11px; color: #888; word-break: break-all;"></div>
+                <button id="refreshBtn" class="action-btn">QRコードを更新 (新しい会話)</button>
             </div>
-            <div id="chatBox" class="chat-box"></div>
-            <div class="input-bar">
-                <input type="text" id="messageInput" placeholder="メッセージを入力">
-                <button id="sendBtn" class="send-btn">送信</button>
+
+            <div id="chatView" style="display: none; flex-direction: column; height: 100%; flex: 1;">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
+                    <h2 id="status" style="margin:0;">相手が参加しました</h2>
+                    <button id="endBtn" style="background: #FFEBEE; color: #D32F2F; border: 1px solid #D32F2F; padding: 6px 14px; border-radius: 16px; font-weight: bold; cursor: pointer;">終了</button>
+                </div>
+                <div style="margin-bottom: 8px; display: flex; align-items: center; gap: 6px; font-size: 13px;">
+                    <span>文字サイズ:</span>
+                    <input type="range" id="fontSizeSlider" min="16" max="36" value="18" style="width: 100px;" aria-label="文字サイズ調整">
+                </div>
+                <div id="chatBox" style="flex: 1; background: #F8F9FA; border-radius: 12px; padding: 12px; overflow-y: auto; border: 1px solid #ddd; margin-bottom: 12px; min-height: 250px;"></div>
+                <div style="display: flex; gap: 8px;">
+                    <input type="text" id="messageInput" placeholder="メッセージを入力">
+                    <button id="sendBtn" class="send-btn">送信</button>
+                </div>
             </div>
+        </div>
+    </div>
+
+    <!-- ==================== TAB 1: 複数チャンネル同時受信 ==================== -->
+    <div id="tab1" class="tab-content">
+        <div class="card" style="flex: 1; display: flex; flex-direction: column;">
+            <h2>📢 館内受信 (複数チャンネル同時受信)</h2>
+
+            <!-- Subscribed Channels Tags -->
+            <div style="margin-bottom: 12px;">
+                <div style="font-size: 13px; font-weight: bold; color: #555; margin-bottom: 6px;">購読中の放送室:</div>
+                <div id="subscribedList" style="display: flex; flex-wrap: wrap; gap: 6px;"></div>
+            </div>
+
+            <!-- Add Channel Form (Collapsible or always available) -->
+            <div style="background: #FAFAFA; border: 1px solid #ddd; padding: 12px; border-radius: 12px; margin-bottom: 12px;">
+                <p style="font-size: 13px; color: #666; margin-top: 0; margin-bottom: 8px;">新しい放送室を追加するには、QRスキャンまたはチャンネルIDを入力してください。</p>
+                <button id="scanQrBtn" class="scan-btn" style="padding: 10px 16px; font-size: 14px; margin-bottom: 8px;">📷 カメラでQRコードをスキャン</button>
+                <div id="reader" style="width: 100%; display: none; margin-bottom: 12px;"></div>
+                <div style="display: flex; gap: 8px;">
+                    <input type="text" id="channelInput" placeholder="チャンネルIDを入力 (例: a1b2c3d4)">
+                    <button id="joinChannelBtn" class="send-btn" style="white-space: nowrap;">追加</button>
+                </div>
+            </div>
+
+            <div style="margin-bottom: 6px; display: flex; align-items: center; justify-content: space-between; font-size: 13px;">
+                <span>統合タイムライン (最新順):</span>
+                <div style="display: flex; align-items: center; gap: 4px;">
+                    <span>文字サイズ:</span>
+                    <input type="range" id="rxFontSizeSlider" min="18" max="40" value="22" style="width: 80px;" aria-label="受信文字サイズ調整">
+                </div>
+            </div>
+            <div id="unifiedFeedBox" style="flex: 1; background: #F8F9FA; border-radius: 12px; padding: 12px; overflow-y: auto; border: 1px solid #ddd; min-height: 250px;"></div>
+        </div>
+    </div>
+
+    <!-- Bottom Navigation Bar (2 tabs) -->
+    <div class="nav-bar">
+        <div class="nav-item active" onclick="switchTab(0)">
+            <div class="nav-icon">💬</div>
+            <span>QR筆談</span>
+        </div>
+        <div class="nav-item" onclick="switchTab(1)">
+            <div class="nav-icon">📢</div>
+            <span>館内受信</span>
         </div>
     </div>
 </body>

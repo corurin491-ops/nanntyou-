@@ -4,5 +4,8 @@ service cloud.firestore {
     match /sessions/{sessionId} {
       allow read, write: if true;
     }
+    match /broadcasts/{facilityId} {
+      allow read, write: if true;
+    }
   }
 }

@@ -27,7 +27,7 @@
 
         if (!facilityId) {
             alert('施設IDが指定されていません。ホームページから作成してください。');
-            window.location.href = 'broadcast.html';
+            window.location.href = 'broadcast-home.html';
         }
 
         const facilityName = localStorage.getItem('facility_name_' + facilityId) || '館内放送チャンネル';
@@ -56,8 +56,8 @@
             });
             new QRCode(printQrContainer, {
                 text: visitorUrl,
-                width: 300,
-                height: 300,
+                width: 280,
+                height: 280,
                 colorDark: "#000000",
                 colorLight: "#ffffff",
                 correctLevel: QRCode.CorrectLevel.H
@@ -87,7 +87,7 @@
                 btn.className = 'template-btn';
                 btn.innerHTML = `<span>${tmpl}</span> <span style="font-size: 11px; color: #999; float: right;" title="削除">❌</span>`;
                 btn.querySelector('span').addEventListener('click', () => {
-                    sendAnnouncement(tmpl);
+                    handleTemplateClick(tmpl);
                 });
                 btn.querySelector('span:last-child').addEventListener('click', (e) => {
                     e.stopPropagation();
@@ -111,6 +111,13 @@
                 renderTemplates();
             }
         });
+
+        function handleTemplateClick(tmpl) {
+            const customInput = document.getElementById('customInput');
+            customInput.value = tmpl;
+            customInput.focus();
+            customInput.setSelectionRange(customInput.value.length, customInput.value.length);
+        }
 
         onSnapshot(doc(db, "broadcasts", facilityId), (docSnap) => {
             if (docSnap.exists()) {
@@ -359,6 +366,10 @@
                 padding: 40px;
                 box-sizing: border-box;
             }
+            #printPoster canvas, #printPoster img {
+                display: block !important;
+                margin: 0 auto !important;
+            }
             .no-print {
                 display: none !important;
             }
@@ -368,7 +379,7 @@
 <body class="no-print">
     <div style="max-width: 900px; margin: 0 auto 16px auto; display: flex; justify-content: space-between; align-items: center;">
         <h1 id="facilityTitle" style="margin:0; color: #1A237E; font-size: 22px;">施設管理画面</h1>
-        <a href="broadcast.html" style="color: #1565C0; text-decoration: none; font-weight: bold;">← ホームへ戻る</a>
+        <a href="broadcast-home.html" style="color: #1565C0; text-decoration: none; font-weight: bold;">← スタッフホームへ戻る</a>
     </div>
 
     <div class="main-layout no-print">
@@ -391,18 +402,18 @@
         <!-- Right: Broadcast Controls & History -->
         <div class="card">
             <h2>館内放送の送信</h2>
-            <p style="font-size: 13px; color: #666; margin-top: 0;">定型文をタップするか、メッセージを入力して一斉配信してください。</p>
+            <p style="font-size: 13px; color: #666; margin-top: 0;">定型文をタップすると入力欄にコピーされます（そのまま送信、または自由に編集して送信できます）。</p>
 
             <!-- Custom Templates Management -->
             <div class="add-template-box">
-                <input type="text" id="newTemplateInput" placeholder="よく使う定型文を追加 (例: 〇番線に電車が...)">
+                <input type="text" id="newTemplateInput" placeholder="よく使う定型文を追加 (例: 〇時発の列車が...)">
                 <button id="addTemplateBtn" class="add-btn">追加</button>
             </div>
 
             <div id="templatesGrid" class="templates-grid"></div>
 
             <div class="input-group">
-                <input type="text" id="customInput" placeholder="その都度の臨時アナウンスを入力">
+                <input type="text" id="customInput" placeholder="アナウンスを入力または編集">
                 <button id="sendCustomBtn" class="send-btn">送信</button>
             </div>
 
@@ -413,13 +424,14 @@
 
     <!-- Hidden Printable Poster -->
     <div id="printPoster">
-        <h1 style="font-size: 32px; color: #1A237E; margin-bottom: 10px;">📢 リアルタイム館内放送</h1>
-        <div id="printFacilityName" style="font-size: 24px; font-weight: bold; color: #333; margin-bottom: 20px; border-bottom: 3px solid #1565C0; padding-bottom: 10px;">施設名</div>
-        <div style="background: #F0F4C3; color: #33691E; padding: 8px 16px; border-radius: 10px; font-weight: bold; font-size: 16px; margin-bottom: 20px; display: inline-block;">
+        <h1 style="font-size: 28px; color: #1A237E; margin-bottom: 8px;">📢 リアルタイム館内放送</h1>
+        <div style="font-size: 14px; color: #666; margin-bottom: 12px;">受信チャンネル</div>
+        <div id="printFacilityName" style="font-size: 30px; font-weight: bold; color: #1565C0; margin-bottom: 24px; border-bottom: 3px solid #1565C0; padding-bottom: 10px; width: 100%;">施設名</div>
+        <div style="background: #F0F4C3; color: #33391E; padding: 8px 16px; border-radius: 10px; font-weight: bold; font-size: 16px; margin-bottom: 20px; display: inline-block;">
             🔑 チャンネルID: <span id="printChannelId" style="font-family: monospace;">---</span>
         </div>
         <div style="font-size: 16px; color: #555; margin-bottom: 20px; font-weight: 500;">
-            スマホのカメラでQRコードを読み取るか、<br>アプリの「放送受信」タブに上記のチャンネルIDを入力してください。
+            スマホのカメラでQRコードを読み取るか、<br>アプリの「館内受信」タブに上記のチャンネルIDを入力してください。
         </div>
         <div id="printQrcode" style="margin: 10px 0;"></div>
         <div style="font-size: 14px; color: #888; margin-top: 20px;">

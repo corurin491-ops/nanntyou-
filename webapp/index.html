@@ -49,8 +49,8 @@
             sessionId = urlParams.get('session');
         }
 
-        const currentBaseUrl = window.location.href.split('?')[0];
-        const partnerUrl = `${currentBaseUrl.replace('index.html', '')}partner.html?session=${sessionId}`;
+        // CRITICAL FIX: Force public Firebase Hosting URL so mobile app / local tests never generate localhost QR codes
+        const partnerUrl = `https://qr-chat-app555.web.app/partner.html?session=${sessionId}`;
 
         const qrContainer = document.getElementById('qrcode');
         const printQrContainer = document.getElementById('printQrcode');
@@ -222,21 +222,24 @@
         endBtn.addEventListener('click', endChatSession);
 
 
-        // ==================== TAB 1: MULTI-CHANNEL BROADCAST RECEIVER LOGIC ====================
+        // ==================== TAB 1: BROADCAST RECEIVER LOGIC (WITH QR SCANNER) ====================
         const joinChannelBtn = document.getElementById('joinChannelBtn');
         const scanQrBtn = document.getElementById('scanQrBtn');
         const channelInput = document.getElementById('channelInput');
-        const subscribedListEl = document.getElementById('subscribedList');
-        const unifiedFeedBox = document.getElementById('unifiedFeedBox');
+        const receiverView = document.getElementById('receiverView');
+        const channelSelectView = document.getElementById('channelSelectView');
+        const rxFeedBox = document.getElementById('rxFeedBox');
+        const rxStatus = document.getElementById('rxStatus');
+        const rxFacilityTitle = document.getElementById('rxFacilityTitle');
+        const leaveChannelBtn = document.getElementById('leaveChannelBtn');
         const rxFontSizeSlider = document.getElementById('rxFontSizeSlider');
         const notificationBanner = document.getElementById('notificationBanner');
         const bannerText = document.getElementById('bannerText');
 
+        let activeFacilityId = null;
         let rxClientId = Math.random().toString(36).substring(2, 10);
-        let subscribedChannels = JSON.parse(localStorage.getItem('subscribed_channels') || '[]'); // array of { id, name }
-        let channelBroadcasts = {}; // { facilityId: { name, announcements: [] } }
+        let rxBroadcasts = [];
         let html5QrCode = null;
-        let activeUnsubscribers = {}; // { facilityId: unsubscribeFn }
 
         rxFontSizeSlider.addEventListener('input', (e) => {
             const size = e.target.value + 'px';
@@ -252,8 +255,8 @@
             if (val.includes('id=')) {
                 val = val.split('id=')[1].split('&')[0];
             }
-            addChannel(val);
-            channelInput.value = '';
+            activeFacilityId = val;
+            startReceivingBroadcast(activeFacilityId);
         });
 
         scanQrBtn.addEventListener('click', () => {
@@ -272,7 +275,8 @@
                         if (val.includes('id=')) {
                             val = val.split('id=')[1].split('&')[0];
                         }
-                        addChannel(val);
+                        activeFacilityId = val;
+                        startReceivingBroadcast(activeFacilityId);
                     }).catch(() => {});
                 },
                 (errorMessage) => {}
@@ -282,130 +286,78 @@
             });
         });
 
-        async function addChannel(facilityId) {
-            if (subscribedChannels.some(c => c.id === facilityId)) {
-                alert('すでに購読中のチャンネルです');
-                return;
+        leaveChannelBtn.addEventListener('click', async () => {
+            if (activeFacilityId) {
+                try {
+                    await updateDoc(doc(db, "broadcasts", activeFacilityId), { listeners: arrayRemove(rxClientId) });
+                } catch (e) {}
             }
+            activeFacilityId = null;
+            receiverView.style.display = 'none';
+            channelSelectView.style.display = 'block';
+        });
+
+        function startReceivingBroadcast(facilityId) {
+            channelSelectView.style.display = 'none';
+            receiverView.style.display = 'flex';
 
             const docRef = doc(db, "broadcasts", facilityId);
-            try {
-                const docSnap = await getDoc(docRef);
-                let facilityName = '館内放送';
+            getDoc(docRef).then(docSnap => {
+                if (!docSnap.exists()) {
+                    setDoc(docRef, { announcements: [], listeners: [rxClientId] });
+                } else {
+                    updateDoc(docRef, { listeners: arrayUnion(rxClientId) });
+                }
+            }).catch(err => console.error(err));
+
+            let isRxFirst = true;
+            onSnapshot(docRef, (docSnap) => {
                 if (docSnap.exists()) {
                     const data = docSnap.data();
-                    facilityName = data.name || '館内放送';
-                    await updateDoc(docRef, { listeners: arrayUnion(rxClientId) });
-                } else {
-                    await setDoc(docRef, { announcements: [], listeners: [rxClientId], name: '館内放送' });
-                }
-
-                subscribedChannels.push({ id: facilityId, name: facilityName });
-                localStorage.setItem('subscribed_channels', JSON.stringify(subscribedChannels));
-                initAllSubscriptions();
-            } catch (e) {
-                alert('チャンネルへの接続に失敗しました: ' + e.message);
-            }
-        }
-
-        window.removeChannel = async function(facilityId) {
-            if (activeUnsubscribers[facilityId]) {
-                activeUnsubscribers[facilityId]();
-                delete activeUnsubscribers[facilityId];
-            }
-            try {
-                await updateDoc(doc(db, "broadcasts", facilityId), { listeners: arrayRemove(rxClientId) });
-            } catch (e) {}
-
-            subscribedChannels = subscribedChannels.filter(c => c.id !== facilityId);
-            localStorage.setItem('subscribed_channels', JSON.stringify(subscribedChannels));
-            delete channelBroadcasts[facilityId];
-            initAllSubscriptions();
-        };
-
-        function initAllSubscriptions() {
-            // Render subscribed list
-            if (subscribedChannels.length === 0) {
-                subscribedListEl.innerHTML = '<div style="color: gray; font-size: 14px; text-align: center; padding: 10px;">購読中のチャンネルはありません。QRスキャンまたはID入力で追加してください。</div>';
-                unifiedFeedBox.innerHTML = '<div style="color: gray; text-align: center; margin-top: 40px;">チャンネルを追加するとここにタイムラインが表示されます。</div>';
-                return;
-            }
-
-            subscribedListEl.innerHTML = '';
-            subscribedChannels.forEach(c => {
-                const tag = document.createElement('div');
-                tag.style.cssText = `background: #E8F5E9; border: 1px solid #C8E6C9; padding: 8px 12px; border-radius: 20px; display: inline-flex; align-items: center; gap: 8px; font-size: 13px; font-weight: bold; color: #2E7D32;`;
-                tag.innerHTML = `<span>📢 ${c.name}</span> <span style="cursor: pointer; color: #D32F2F; font-weight: bold;" onclick="removeChannel('${c.id}')">✕</span>`;
-                subscribedListEl.appendChild(tag);
-            });
-
-            // Listen to each channel
-            subscribedChannels.forEach(c => {
-                if (activeUnsubscribers[c.id]) return; // already listening
-
-                const docRef = doc(db, "broadcasts", c.id);
-                let isFirst = true;
-
-                const unsub = onSnapshot(docRef, (docSnap) => {
-                    if (docSnap.exists()) {
-                        const data = docSnap.data();
-                        if (data) {
-                            if (data.name) {
-                                c.name = data.name; // update name if changed
+                    if (data) {
+                        if (data.name) {
+                            rxFacilityTitle.textContent = "📢 " + data.name;
+                        }
+                        if (data.announcements) {
+                            const newList = data.announcements;
+                            if (!isRxFirst && newList.length > rxBroadcasts.length) {
+                                const latestMsg = newList[newList.length - 1].text;
+                                triggerRxAlert(latestMsg);
                             }
-                            const anns = data.announcements || [];
-                            if (!isFirst && anns.length > (channelBroadcasts[c.id]?.length || 0)) {
-                                const latest = anns[anns.length - 1].text;
-                                triggerRxAlert(c.name, latest);
-                            }
-                            channelBroadcasts[c.id] = anns.map(a => ({ ...a, facilityName: c.name }));
-                            renderUnifiedFeed();
+                            rxBroadcasts = newList;
+                            renderRxFeed();
                         }
                     }
-                    isFirst = false;
-                });
-                activeUnsubscribers[c.id] = unsub;
+                }
+                isRxFirst = false;
             });
-            renderUnifiedFeed();
         }
 
-        function triggerRxAlert(facilityName, msg) {
+        function triggerRxAlert(msg) {
             playAlertSound();
-            bannerText.textContent = `[${facilityName}] 新着: ${msg}`;
+            bannerText.textContent = "新着放送: " + msg;
             notificationBanner.style.transform = 'translateY(0)';
             setTimeout(() => {
                 notificationBanner.style.transform = 'translateY(-120%)';
             }, 5000);
         }
 
-        function renderUnifiedFeed() {
-            unifiedFeedBox.innerHTML = '';
-            let allAnns = [];
-            Object.values(channelBroadcasts).forEach(list => {
-                allAnns = allAnns.concat(list);
-            });
-
-            if (allAnns.length === 0) {
-                unifiedFeedBox.innerHTML = '<div style="color: gray; text-align: center; margin-top: 50px;">購読中の施設からの館内放送をお待ちしております…</div>';
+        function renderRxFeed() {
+            rxFeedBox.innerHTML = '';
+            if (rxBroadcasts.length === 0) {
+                rxFeedBox.innerHTML = '<div style="color: gray; text-align: center; margin-top: 50px;">施設からの館内放送をお待ちしております…</div>';
+                rxStatus.textContent = "放送待機中";
                 return;
             }
-
-            // Sort by timestamp descending (newest first)
-            allAnns.sort((a, b) => (b.timestamp || '').localeCompare(a.timestamp || ''));
-
-            allAnns.forEach(item => {
+            rxStatus.textContent = "受信中 (リアルタイム)";
+            [...rxBroadcasts].reverse().forEach(item => {
                 const div = document.createElement('div');
                 div.className = 'rx-item';
                 div.style.cssText = `background: white; border-left: 6px solid #1565C0; padding: 14px 18px; margin-bottom: 10px; border-radius: 12px; box-shadow: 0 2px 8px rgba(0,0,0,0.06); font-size: ${rxFontSizeSlider.value}px; font-weight: 500; line-height: 1.5; color: #222;`;
-                div.innerHTML = `<div style="display: flex; justify-content: space-between; font-size: 12px; color: #1565C0; font-weight: bold; margin-bottom: 4px;"><span>📢 ${item.facilityName}</span><span>🕒 ${item.timestamp}</span></div>${item.text}`;
-                unifiedFeedBox.appendChild(div);
+                div.innerHTML = `<div style="font-size: 12px; color: #1565C0; font-weight: bold; margin-bottom: 4px;">🕒 ${item.timestamp} のお知らせ</div>${item.text}`;
+                rxFeedBox.appendChild(div);
             });
         }
-
-        // Initialize on page load
-        window.addEventListener('DOMContentLoaded', () => {
-            initAllSubscriptions();
-        });
     </script>
     <style>
         body {
@@ -502,40 +454,42 @@
         </div>
     </div>
 
-    <!-- ==================== TAB 1: 複数チャンネル同時受信 ==================== -->
+    <!-- ==================== TAB 1: 館内受信 ==================== -->
     <div id="tab1" class="tab-content">
-        <div class="card" style="flex: 1; display: flex; flex-direction: column;">
-            <h2>📢 館内受信 (複数チャンネル同時受信)</h2>
+        <div class="card">
+            <h2>📢 館内受信 (館内放送の受信)</h2>
+            <div id="channelSelectView">
+                <p style="font-size: 14px; color: #666; margin-top: 0;">現地のQRコードをカメラでスキャンするか、チャンネルIDを入力してください。</p>
 
-            <!-- Subscribed Channels Tags -->
-            <div style="margin-bottom: 12px;">
-                <div style="font-size: 13px; font-weight: bold; color: #555; margin-bottom: 6px;">購読中の放送室:</div>
-                <div id="subscribedList" style="display: flex; flex-wrap: wrap; gap: 6px;"></div>
-            </div>
+                <button id="scanQrBtn" class="scan-btn">📷 カメラでQRコードをスキャン</button>
+                <div id="reader" style="width: 100%; display: none; margin-bottom: 16px;"></div>
 
-            <!-- Add Channel Form (Collapsible or always available) -->
-            <div style="background: #FAFAFA; border: 1px solid #ddd; padding: 12px; border-radius: 12px; margin-bottom: 12px;">
-                <p style="font-size: 13px; color: #666; margin-top: 0; margin-bottom: 8px;">新しい放送室を追加するには、QRスキャンまたはチャンネルIDを入力してください。</p>
-                <button id="scanQrBtn" class="scan-btn" style="padding: 10px 16px; font-size: 14px; margin-bottom: 8px;">📷 カメラでQRコードをスキャン</button>
-                <div id="reader" style="width: 100%; display: none; margin-bottom: 12px;"></div>
-                <div style="display: flex; gap: 8px;">
+                <div style="text-align: center; color: #888; font-size: 13px; margin: 12px 0;">── または ──</div>
+
+                <div style="display: flex; gap: 8px; margin-bottom: 16px;">
                     <input type="text" id="channelInput" placeholder="チャンネルIDを入力 (例: a1b2c3d4)">
-                    <button id="joinChannelBtn" class="send-btn" style="white-space: nowrap;">追加</button>
+                    <button id="joinChannelBtn" class="send-btn">接続</button>
                 </div>
             </div>
 
-            <div style="margin-bottom: 6px; display: flex; align-items: center; justify-content: space-between; font-size: 13px;">
-                <span>統合タイムライン (最新順):</span>
-                <div style="display: flex; align-items: center; gap: 4px;">
-                    <span>文字サイズ:</span>
-                    <input type="range" id="rxFontSizeSlider" min="18" max="40" value="22" style="width: 80px;" aria-label="受信文字サイズ調整">
+            <div id="receiverView" style="display: none; flex-direction: column; flex: 1;">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; border-bottom: 2px solid #E8EAF6; padding-bottom: 6px;">
+                    <div id="rxFacilityTitle" style="font-weight: bold; color: #1A237E; font-size: 16px;">📢 館内放送</div>
+                    <div style="display: flex; align-items: center; gap: 8px;">
+                        <div id="rxStatus" style="font-weight: bold; color: #2E7D32; font-size: 13px;">受信中</div>
+                        <button id="leaveChannelBtn" style="background: #FFEBEE; color: #D32F2F; border: 1px solid #D32F2F; padding: 4px 12px; border-radius: 14px; font-weight: bold; cursor: pointer; font-size: 12px;">退出する</button>
+                    </div>
                 </div>
+                <div style="margin-bottom: 8px; display: flex; align-items: center; gap: 6px; font-size: 13px;">
+                    <span>文字サイズ:</span>
+                    <input type="range" id="rxFontSizeSlider" min="18" max="40" value="22" style="width: 100px;" aria-label="受信文字サイズ調整">
+                </div>
+                <div id="rxFeedBox" style="flex: 1; background: #F8F9FA; border-radius: 12px; padding: 12px; overflow-y: auto; border: 1px solid #ddd; min-height: 300px;"></div>
             </div>
-            <div id="unifiedFeedBox" style="flex: 1; background: #F8F9FA; border-radius: 12px; padding: 12px; overflow-y: auto; border: 1px solid #ddd; min-height: 250px;"></div>
         </div>
     </div>
 
-    <!-- Bottom Navigation Bar (2 tabs) -->
+    <!-- Bottom Navigation Bar (2 tabs: QR筆談 and 館内受信) -->
     <div class="nav-bar">
         <div class="nav-item active" onclick="switchTab(0)">
             <div class="nav-icon">💬</div>

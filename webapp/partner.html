@@ -33,25 +33,33 @@
             statusEl.textContent = "❌ セッションIDがありません";
         } else {
             statusEl.textContent = "接続中";
+            // Initialize or mark connected
             setDoc(doc(db, "sessions", sessionId), { connected: true }, { merge: true }).catch(err => console.error(err));
         }
 
         let transcripts = [];
+        let hasInitialized = false;
 
         if (sessionId) {
             onSnapshot(doc(db, "sessions", sessionId), (docSnap) => {
                 if (docSnap.exists()) {
+                    hasInitialized = true;
                     const data = docSnap.data();
                     if (data && data.transcripts) {
                         transcripts = data.transcripts;
                         renderChat();
                     }
                 } else {
-                    // If host ended session, show ended message on partner side
-                    chatBoxEl.innerHTML = '<div style="color: #D32F2F; text-align: center; margin-top: 40px; font-weight: bold;">ホスト側によって会話が終了されました。</div>';
-                    statusEl.textContent = "終了";
-                    messageInputEl.disabled = true;
-                    sendBtn.disabled = true;
+                    if (hasInitialized) {
+                        // If it existed before and was then deleted by host, show ended message
+                        chatBoxEl.innerHTML = '<div style="color: #D32F2F; text-align: center; margin-top: 40px; font-weight: bold;">ホスト側によって会話が終了されました。</div>';
+                        statusEl.textContent = "終了";
+                        messageInputEl.disabled = true;
+                        sendBtn.disabled = true;
+                    } else {
+                        // If document doesn't exist yet on first load, initialize it immediately
+                        setDoc(doc(db, "sessions", sessionId), { transcripts: [], connected: true }, { merge: true }).catch(e => {});
+                    }
                 }
             });
         }
@@ -117,7 +125,7 @@
             }
         });
 
-        // Partner's local end button: closes/hides their own screen without deleting the server session (so host keeps the record)
+        // Partner's local end button: closes/hides their own screen without deleting the server session
         endBtn.addEventListener('click', () => {
             chatBoxEl.innerHTML = '<div style="color: #D32F2F; text-align: center; margin-top: 40px; font-weight: bold;">会話を終了しました。</div>';
             statusEl.textContent = "終了";
